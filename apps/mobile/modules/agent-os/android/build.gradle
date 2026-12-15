@@ -15,9 +15,18 @@ android {
   lintOptions {
     abortOnError false
   }
+  testOptions {
+    unitTests.all {
+      // Cross-language contract: Kotlin output is validated against the schema exported by
+      // packages/protocol (kept in sync by packages/simulator/src/contracts.test.ts).
+      systemProperty 'baqueano.protocolSchemaDir',
+        file('../../../../../packages/protocol/schema').absolutePath
+    }
+  }
 }
 
 dependencies {
   // Pure-JVM logic under dev.baqueano.agentos.core is unit-tested on the JVM (no device).
   testImplementation 'junit:junit:4.13.2'
+  testImplementation 'com.networknt:json-schema-validator:1.5.9'
 }
