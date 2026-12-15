@@ -33,10 +33,10 @@ pnpm --filter @baqueano/mobile android   # build + install the dev client
 pnpm --filter @baqueano/mobile start     # Metro
 ```
 
-**Windows notes.** Native builds need SDK CMake ≥ 3.31 (`sdkmanager "cmake;3.31.6"`): the
-default 3.22.1 ships a ninja that fails on paths longer than 260 characters. The
-`with-windows-native-toolchain` config plugin wires it (and `sdk.dir`) into `local.properties`
-automatically. pnpm uses `nodeLinker: hoisted` because CMake loops on pnpm's junction layout.
+**Windows notes.** Set `ANDROID_HOME` and install SDK CMake ≥ 3.31
+(`sdkmanager "cmake;3.31.6"`): the default 3.22.1 ships a ninja that fails on paths longer than
+260 characters. The `with-windows-cmake` config plugin points `cmake.dir` at it automatically.
+pnpm uses `nodeLinker: hoisted` because CMake loops on pnpm's junction layout.
 
 Workflow: gitflow (`master` releases, `develop` integration), one task per branch, Conventional
 Commits.

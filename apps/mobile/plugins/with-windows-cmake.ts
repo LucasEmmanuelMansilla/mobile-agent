@@ -1,28 +1,18 @@
-// Expo config plugin: make local Android builds work on Windows.
+// Expo config plugin: point Gradle at a modern SDK CMake on Windows.
 //
-// 1. Writes `sdk.dir` so Gradle finds the SDK even without ANDROID_HOME.
-// 2. Writes `cmake.dir` pointing at the newest installed SDK CMake >= 3.31. The default
-//    CMake 3.22.1 ships ninja 1.10, which cannot handle paths longer than 260 chars
-//    (MAX_PATH), and React Native codegen object paths exceed that.
+// The Android Gradle Plugin defaults to CMake 3.22.1, whose bundled ninja 1.10 cannot handle
+// paths longer than 260 chars (MAX_PATH). React Native codegen object paths exceed that, so
+// native builds fail with "Filename longer than 260 characters". This writes `cmake.dir` in
+// local.properties to the newest installed SDK CMake >= 3.31 (ninja 1.12+, long-path aware).
 //
-// No-op on macOS/Linux (CI), where neither problem exists.
+// Requires ANDROID_HOME. No-op on macOS/Linux (CI), where MAX_PATH does not exist.
 import fs from 'node:fs';
 import path from 'node:path';
 
 import { type ConfigPlugin, withDangerousMod } from 'expo/config-plugins';
 
 const MIN_CMAKE = [3, 31];
-const TAG = '[with-windows-native-toolchain]';
-
-function resolveSdkDir(): string | undefined {
-  const { ANDROID_HOME, ANDROID_SDK_ROOT, LOCALAPPDATA } = process.env;
-  const candidates = [
-    ANDROID_HOME,
-    ANDROID_SDK_ROOT,
-    LOCALAPPDATA ? path.join(LOCALAPPDATA, 'Android', 'Sdk') : undefined,
-  ];
-  return candidates.find((dir): dir is string => !!dir && fs.existsSync(dir));
-}
+const TAG = '[with-windows-cmake]';
 
 function parseVersion(name: string): number[] {
   return name.split('.').map((part) => Number.parseInt(part, 10));
@@ -60,33 +50,25 @@ function upsertProperty(contents: string, key: string, value: string): string {
   return `${contents}${separator}${line}\n`;
 }
 
-export const withWindowsNativeToolchain: ConfigPlugin = (config) =>
+export const withWindowsCmake: ConfigPlugin = (config) =>
   withDangerousMod(config, [
     'android',
     (modConfig) => {
       if (process.platform !== 'win32') return modConfig;
 
-      const sdkDir = resolveSdkDir();
-      if (!sdkDir) {
-        console.warn(`${TAG} Android SDK not found; skipping.`);
+      const sdkDir = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
+      const cmakeDir = sdkDir ? resolveCmakeDir(sdkDir) : undefined;
+      if (!cmakeDir) {
+        console.warn(
+          `${TAG} No SDK CMake >= 3.31 found under ANDROID_HOME. Native builds may fail with ` +
+            `"Filename longer than 260 characters". Install it with: sdkmanager "cmake;3.31.6"`,
+        );
         return modConfig;
       }
 
       const file = path.join(modConfig.modRequest.platformProjectRoot, 'local.properties');
-      let contents = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-      contents = upsertProperty(contents, 'sdk.dir', sdkDir);
-
-      const cmakeDir = resolveCmakeDir(sdkDir);
-      if (cmakeDir) {
-        contents = upsertProperty(contents, 'cmake.dir', cmakeDir);
-      } else {
-        console.warn(
-          `${TAG} No SDK CMake >= 3.31 found. Native builds may fail with "Filename longer ` +
-            `than 260 characters". Install it with: sdkmanager "cmake;3.31.6"`,
-        );
-      }
-
-      fs.writeFileSync(file, contents);
+      const contents = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+      fs.writeFileSync(file, upsertProperty(contents, 'cmake.dir', cmakeDir));
       return modConfig;
     },
   ]);

@@ -1,6 +1,6 @@
 import type { ExpoConfig } from 'expo/config';
 
-import { withWindowsNativeToolchain } from './plugins/with-windows-native-toolchain.ts';
+import { withWindowsCmake } from './plugins/with-windows-cmake.ts';
 
 const config: ExpoConfig = {
   name: 'Baqueano',
@@ -35,4 +35,4 @@ const config: ExpoConfig = {
   ],
 };
 
-export default withWindowsNativeToolchain(config);
+export default withWindowsCmake(config);
