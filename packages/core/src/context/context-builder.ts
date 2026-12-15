@@ -1,5 +1,7 @@
 import type { UiNode, UiSnapshot } from '@baqueano/protocol';
 
+import { normalizeText } from '../text/normalize';
+
 export type ContextOptions = {
   /** Labels longer than this are cut and end with `…`. */
   maxLabelLength?: number;
@@ -9,15 +11,7 @@ const DEFAULT_MAX_LABEL = 80;
 const SEPARATOR = ' · ';
 const MASK = '•••';
 
-// Template placeholders leaked by some apps (Mercado Libre: "$[space]55.155[decimals]").
-const PLACEHOLDER = /\[[a-z_]+\]/g;
-// Zero-width and BOM characters (U+200B–U+200D, U+2060, U+FEFF).
-const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF]/g;
-
-function normalize(value: string | undefined): string {
-  if (!value) return '';
-  return value.replace(PLACEHOLDER, ' ').replace(INVISIBLE, '').replace(/\s+/g, ' ').trim();
-}
+const normalize = normalizeText;
 
 /** Combines visible text and content description without repeating information. */
 function merge(text: string, desc: string): string {

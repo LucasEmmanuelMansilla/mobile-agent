@@ -24,6 +24,8 @@ export type DeviceAction = Extract<
 
 /** What should be true after the action; checked deterministically by the verifier. */
 export type Expectation = {
+  /** Package that must be in front afterwards (e.g. still in Settings, or Keep after launching). */
+  inApp?: string;
   screenChanges?: boolean;
   textAppears?: string;
   textDisappears?: string;
