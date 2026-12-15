@@ -1,0 +1,482 @@
+import { describe, expect, it } from 'vitest';
+
+import type { AgentAction, Decision, Plan } from '../domain/types';
+import { snapshot } from '../testing/snapshot-builder';
+import { createStep } from './step';
+import type { AgentEvent, AgentState, RunContext } from './types';
+
+const GOAL = 'Activá el modo oscuro';
+const plan: Plan = {
+  subGoals: [
+    { description: 'Abrir Ajustes > Pantalla', doneWhen: 'Se ve la pantalla Display' },
+    { description: 'Activar Dark theme', doneWhen: 'El switch Dark theme está activado' },
+  ],
+};
+const screenA = snapshot('com.android.settings', [
+  { index: 1, role: 'TextView', text: 'Display', flags: { clickable: true } },
+]);
+const screenB = snapshot('com.android.settings', [
+  { index: 1, role: 'Switch', text: 'Dark theme', flags: { clickable: true, checkable: true } },
+]);
+
+const step = createStep({
+  policy: { maxSteps: 5, maxReplansPerSubGoal: 2 },
+  isIrreversible: (decision) => decision.irreversible,
+});
+
+const ctx = (over: Partial<RunContext> = {}): RunContext => ({
+  goal: GOAL,
+  plan,
+  subGoalIndex: 0,
+  steps: 0,
+  replans: 0,
+  memory: {},
+  pauseRequested: false,
+  ...over,
+});
+
+const decide = (action: AgentAction, over: Partial<Decision> = {}): Decision => ({
+  thought: 'Toco Display',
+  action,
+  expectation: { screenChanges: true },
+  irreversible: false,
+  ...over,
+});
+
+const tap = decide({ kind: 'tap', target: { index: 1 } });
+
+/** Feeds events in order and returns the final transition. */
+function run(state: AgentState, ...events: AgentEvent[]) {
+  let transition = { state, effects: [] as ReturnType<typeof step>['effects'] };
+  for (const event of events) transition = step(transition.state, event);
+  return transition;
+}
+
+describe('engine step: happy path', () => {
+  it('idle + GoalSubmitted → planning, asks for a plan', () => {
+    expect(step({ phase: 'idle' }, { type: 'GoalSubmitted', goal: GOAL })).toEqual({
+      state: { phase: 'planning', goal: GOAL },
+      effects: [{ type: 'RequestPlan', goal: GOAL }],
+    });
+  });
+
+  it('planning + PlanReady → observing the first sub-goal, captures the screen', () => {
+    expect(step({ phase: 'planning', goal: GOAL }, { type: 'PlanReady', plan })).toEqual({
+      state: { phase: 'observing', ...ctx() },
+      effects: [{ type: 'CaptureSnapshot' }],
+    });
+  });
+
+  it('an empty plan means there is nothing to do', () => {
+    const { state } = step(
+      { phase: 'planning', goal: GOAL },
+      { type: 'PlanReady', plan: { subGoals: [] } },
+    );
+    expect(state).toEqual({ phase: 'done', summary: 'Nothing to do' });
+  });
+
+  it('observing + SnapshotCaptured → deciding, asks for a decision on the current sub-goal', () => {
+    expect(
+      step({ phase: 'observing', ...ctx() }, { type: 'SnapshotCaptured', snapshot: screenA }),
+    ).toEqual({
+      state: { phase: 'deciding', snapshot: screenA, ...ctx() },
+      effects: [
+        {
+          type: 'RequestDecision',
+          goal: GOAL,
+          subGoal: plan.subGoals[0],
+          snapshot: screenA,
+          memory: {},
+        },
+      ],
+    });
+  });
+
+  it('a reversible device action goes straight to acting and counts a step', () => {
+    const { state, effects } = step(
+      { phase: 'deciding', snapshot: screenA, ...ctx() },
+      { type: 'DecisionMade', decision: tap },
+    );
+    expect(state).toEqual({
+      phase: 'acting',
+      snapshot: screenA,
+      decision: tap,
+      ...ctx({ steps: 1 }),
+    });
+    expect(effects).toEqual([{ type: 'Act', action: tap.action }]);
+  });
+
+  it('after acting it captures the new screen, then asks to verify against the expectation', () => {
+    const acting: AgentState = {
+      phase: 'acting',
+      snapshot: screenA,
+      decision: tap,
+      ...ctx({ steps: 1 }),
+    };
+    const afterDispatch = step(acting, { type: 'ActionDispatched', ok: true });
+    expect(afterDispatch.state.phase).toBe('verifying');
+    expect(afterDispatch.effects).toEqual([{ type: 'CaptureSnapshot' }]);
+
+    const afterCapture = step(afterDispatch.state, { type: 'SnapshotCaptured', snapshot: screenB });
+    expect(afterCapture.effects).toEqual([
+      { type: 'Verify', before: screenA, after: screenB, expectation: tap.expectation },
+    ]);
+  });
+
+  it('a met expectation reuses the new screen for the next decision (no extra capture)', () => {
+    const verifying: AgentState = {
+      phase: 'verifying',
+      before: screenA,
+      after: screenB,
+      decision: tap,
+      ...ctx({ steps: 1 }),
+    };
+    expect(step(verifying, { type: 'Verified', met: true })).toEqual({
+      state: { phase: 'deciding', snapshot: screenB, ...ctx({ steps: 1 }) },
+      effects: [
+        {
+          type: 'RequestDecision',
+          goal: GOAL,
+          subGoal: plan.subGoals[0],
+          snapshot: screenB,
+          memory: {},
+        },
+      ],
+    });
+  });
+
+  it('completing a sub-goal moves to the next one with a fresh screen and replan budget', () => {
+    const done = decide({ kind: 'completeSubGoal', summary: 'Estoy en Display' });
+    const { state, effects } = step(
+      { phase: 'deciding', snapshot: screenB, ...ctx({ steps: 2, replans: 1 }) },
+      { type: 'DecisionMade', decision: done },
+    );
+    expect(state).toEqual({
+      phase: 'observing',
+      ...ctx({ subGoalIndex: 1, steps: 3, replans: 0 }),
+    });
+    expect(effects).toEqual([{ type: 'CaptureSnapshot' }]);
+  });
+
+  it('completing the last sub-goal finishes the task', () => {
+    const done = decide({ kind: 'completeSubGoal', summary: 'Dark theme activado' });
+    const { state, effects } = step(
+      { phase: 'deciding', snapshot: screenB, ...ctx({ subGoalIndex: 1, steps: 3 }) },
+      { type: 'DecisionMade', decision: done },
+    );
+    expect(state).toEqual({ phase: 'done', summary: 'Dark theme activado' });
+    expect(effects).toEqual([]);
+  });
+
+  it('runs a whole two-sub-goal task end to end', () => {
+    const toggle = decide({ kind: 'tap', target: { index: 1 } }, { thought: 'Activo el switch' });
+    const final = run(
+      { phase: 'idle' },
+      { type: 'GoalSubmitted', goal: GOAL },
+      { type: 'PlanReady', plan },
+      { type: 'SnapshotCaptured', snapshot: screenA },
+      { type: 'DecisionMade', decision: tap },
+      { type: 'ActionDispatched', ok: true },
+      { type: 'SnapshotCaptured', snapshot: screenB },
+      { type: 'Verified', met: true },
+      {
+        type: 'DecisionMade',
+        decision: decide({ kind: 'completeSubGoal', summary: 'En Display' }),
+      },
+      { type: 'SnapshotCaptured', snapshot: screenB },
+      { type: 'DecisionMade', decision: toggle },
+      { type: 'ActionDispatched', ok: true },
+      { type: 'SnapshotCaptured', snapshot: screenB },
+      { type: 'Verified', met: true },
+      { type: 'DecisionMade', decision: decide({ kind: 'completeSubGoal', summary: 'Listo' }) },
+    );
+    expect(final.state).toEqual({ phase: 'done', summary: 'Listo' });
+  });
+});
+
+describe('engine step: bookkeeping actions', () => {
+  it('remember stores the value and asks again on the same screen', () => {
+    const remember = decide({ kind: 'remember', key: 'precio1', value: '$ 55.155' });
+    const { state, effects } = step(
+      { phase: 'deciding', snapshot: screenA, ...ctx() },
+      { type: 'DecisionMade', decision: remember },
+    );
+    expect(state).toEqual({
+      phase: 'deciding',
+      snapshot: screenA,
+      ...ctx({ steps: 1, memory: { precio1: '$ 55.155' } }),
+    });
+    expect(effects).toEqual([
+      {
+        type: 'RequestDecision',
+        goal: GOAL,
+        subGoal: plan.subGoals[0],
+        snapshot: screenA,
+        memory: { precio1: '$ 55.155' },
+      },
+    ]);
+  });
+
+  it('fail ends the task with the given reason', () => {
+    const fail = decide({ kind: 'fail', reason: 'Keep no está instalada' });
+    const { state } = step(
+      { phase: 'deciding', snapshot: screenA, ...ctx() },
+      { type: 'DecisionMade', decision: fail },
+    );
+    expect(state).toEqual({ phase: 'failed', reason: 'Keep no está instalada' });
+  });
+});
+
+describe('engine step: safety', () => {
+  const send = decide(
+    { kind: 'tap', target: { index: 9 } },
+    { irreversible: true, thought: 'Envío' },
+  );
+
+  it('an irreversible decision asks for confirmation and never acts first', () => {
+    const { state, effects } = step(
+      { phase: 'deciding', snapshot: screenA, ...ctx() },
+      { type: 'DecisionMade', decision: send },
+    );
+    expect(state).toEqual({
+      phase: 'awaitingConfirmation',
+      snapshot: screenA,
+      decision: send,
+      ...ctx({ steps: 1 }),
+    });
+    expect(effects).toEqual([{ type: 'AskConfirmation', decision: send }]);
+  });
+
+  it('the injected guard can escalate a decision the LLM marked as reversible', () => {
+    const guarded = createStep({
+      policy: { maxSteps: 5, maxReplansPerSubGoal: 2 },
+      isIrreversible: () => true,
+    });
+    const { state } = guarded(
+      { phase: 'deciding', snapshot: screenA, ...ctx() },
+      { type: 'DecisionMade', decision: tap },
+    );
+    expect(state.phase).toBe('awaitingConfirmation');
+  });
+
+  it('confirmed → acting', () => {
+    const waiting: AgentState = {
+      phase: 'awaitingConfirmation',
+      snapshot: screenA,
+      decision: send,
+      ...ctx({ steps: 1 }),
+    };
+    expect(step(waiting, { type: 'Confirmed' })).toEqual({
+      state: { phase: 'acting', snapshot: screenA, decision: send, ...ctx({ steps: 1 }) },
+      effects: [{ type: 'Act', action: send.action }],
+    });
+  });
+
+  it('rejected → replanning with the reason, never retrying the same action', () => {
+    const waiting: AgentState = {
+      phase: 'awaitingConfirmation',
+      snapshot: screenA,
+      decision: send,
+      ...ctx({ steps: 1 }),
+    };
+    const { state, effects } = step(waiting, { type: 'Rejected' });
+    expect(state).toEqual({
+      phase: 'replanning',
+      reason: 'User rejected: Envío',
+      ...ctx({ steps: 1, replans: 1 }),
+    });
+    expect(effects).toEqual([
+      { type: 'RequestPlan', goal: GOAL, replanReason: 'User rejected: Envío', memory: {} },
+    ]);
+  });
+
+  it('the kill switch aborts from any active phase with no further effects', () => {
+    const active: AgentState[] = [
+      { phase: 'planning', goal: GOAL },
+      { phase: 'observing', ...ctx() },
+      { phase: 'deciding', snapshot: screenA, ...ctx() },
+      { phase: 'acting', snapshot: screenA, decision: tap, ...ctx() },
+      { phase: 'awaitingConfirmation', snapshot: screenA, decision: send, ...ctx() },
+    ];
+    for (const state of active) {
+      expect(step(state, { type: 'KillSwitch' })).toEqual({
+        state: { phase: 'aborted' },
+        effects: [],
+      });
+    }
+  });
+
+  it('terminal states ignore every event', () => {
+    const terminal: AgentState[] = [
+      { phase: 'done', summary: 'ok' },
+      { phase: 'failed', reason: 'x' },
+      { phase: 'aborted' },
+    ];
+    for (const state of terminal) {
+      expect(step(state, { type: 'GoalSubmitted', goal: GOAL })).toEqual({ state, effects: [] });
+      expect(step(state, { type: 'KillSwitch' })).toEqual({ state, effects: [] });
+    }
+  });
+});
+
+describe('engine step: pause', () => {
+  it('holds the next device action while paused and runs it on resume', () => {
+    const deciding: AgentState = { phase: 'deciding', snapshot: screenA, ...ctx() };
+    const paused = run(
+      deciding,
+      { type: 'PauseRequested' },
+      { type: 'DecisionMade', decision: tap },
+    );
+    expect(paused.state).toEqual({
+      phase: 'paused',
+      snapshot: screenA,
+      decision: tap,
+      ...ctx({ steps: 1, pauseRequested: true }),
+    });
+    expect(paused.effects).toEqual([]);
+
+    expect(step(paused.state, { type: 'Resumed' })).toEqual({
+      state: { phase: 'acting', snapshot: screenA, decision: tap, ...ctx({ steps: 1 }) },
+      effects: [{ type: 'Act', action: tap.action }],
+    });
+  });
+
+  it('resuming before any action just clears the request', () => {
+    const observing: AgentState = { phase: 'observing', ...ctx({ pauseRequested: true }) };
+    expect(step(observing, { type: 'Resumed' })).toEqual({
+      state: { phase: 'observing', ...ctx() },
+      effects: [],
+    });
+  });
+});
+
+describe('engine step: recovery and budgets', () => {
+  const verifying: AgentState = {
+    phase: 'verifying',
+    before: screenA,
+    after: screenA,
+    decision: tap,
+    ...ctx({ steps: 1 }),
+  };
+
+  it('a failed verification replans with the reason', () => {
+    const { state, effects } = step(verifying, {
+      type: 'Verified',
+      met: false,
+      reason: 'NoEffect',
+    });
+    expect(state).toEqual({
+      phase: 'replanning',
+      reason: 'NoEffect',
+      ...ctx({ steps: 1, replans: 1 }),
+    });
+    expect(effects).toEqual([
+      { type: 'RequestPlan', goal: GOAL, replanReason: 'NoEffect', memory: {} },
+    ]);
+  });
+
+  it('a failed dispatch replans too', () => {
+    const acting: AgentState = {
+      phase: 'acting',
+      snapshot: screenA,
+      decision: tap,
+      ...ctx({ steps: 1 }),
+    };
+    const { state } = step(acting, { type: 'ActionDispatched', ok: false, error: 'node gone' });
+    expect(state).toMatchObject({
+      phase: 'replanning',
+      reason: 'Action failed: node gone',
+      replans: 1,
+    });
+  });
+
+  it('a revised plan restarts from its first sub-goal', () => {
+    const revised: Plan = {
+      subGoals: [{ description: 'Buscar Display', doneWhen: 'Display visible' }],
+    };
+    const replanning: AgentState = {
+      phase: 'replanning',
+      reason: 'NoEffect',
+      ...ctx({ subGoalIndex: 1, steps: 2, replans: 1 }),
+    };
+    expect(step(replanning, { type: 'PlanReady', plan: revised })).toEqual({
+      state: {
+        phase: 'observing',
+        ...ctx({ plan: revised, subGoalIndex: 0, steps: 2, replans: 1 }),
+      },
+      effects: [{ type: 'CaptureSnapshot' }],
+    });
+  });
+
+  it('fails when the replan budget for the sub-goal is exhausted', () => {
+    const exhausted: AgentState = { ...verifying, replans: 2 } as AgentState;
+    const { state } = step(exhausted, { type: 'Verified', met: false, reason: 'NoEffect' });
+    expect(state).toEqual({ phase: 'failed', reason: 'Replan budget exceeded: NoEffect' });
+  });
+
+  it('fails when the step budget is exhausted', () => {
+    const { state } = step(
+      { phase: 'deciding', snapshot: screenA, ...ctx({ steps: 5 }) },
+      { type: 'DecisionMade', decision: tap },
+    );
+    expect(state).toEqual({ phase: 'failed', reason: 'Step budget exceeded (5)' });
+  });
+
+  it('a port error fails the task', () => {
+    const { state } = step(
+      { phase: 'observing', ...ctx() },
+      { type: 'Error', message: 'LLM timeout' },
+    );
+    expect(state).toEqual({ phase: 'failed', reason: 'LLM timeout' });
+  });
+
+  it('ignores events that do not belong to the current phase', () => {
+    const observing: AgentState = { phase: 'observing', ...ctx() };
+    expect(step(observing, { type: 'Confirmed' })).toEqual({ state: observing, effects: [] });
+    expect(step({ phase: 'idle' }, { type: 'Verified', met: true })).toEqual({
+      state: { phase: 'idle' },
+      effects: [],
+    });
+  });
+
+  it('ignores stray events while waiting for confirmation (only the user decides)', () => {
+    const waiting: AgentState = {
+      phase: 'awaitingConfirmation',
+      snapshot: screenA,
+      decision: tap,
+      ...ctx({ steps: 1 }),
+    };
+    for (const event of [
+      { type: 'ActionDispatched', ok: true },
+      { type: 'Verified', met: true },
+      { type: 'DecisionMade', decision: tap },
+    ] as AgentEvent[]) {
+      expect(step(waiting, event)).toEqual({ state: waiting, effects: [] });
+    }
+  });
+
+  it('ignores a verification result that arrives before the after-snapshot', () => {
+    const verifying: AgentState = {
+      phase: 'verifying',
+      before: screenA,
+      decision: tap,
+      ...ctx({ steps: 1 }),
+    };
+    expect(step(verifying, { type: 'Verified', met: true })).toEqual({
+      state: verifying,
+      effects: [],
+    });
+  });
+
+  it('ignores events other than the plan while replanning', () => {
+    const replanning: AgentState = {
+      phase: 'replanning',
+      reason: 'NoEffect',
+      ...ctx({ replans: 1 }),
+    };
+    expect(step(replanning, { type: 'SnapshotCaptured', snapshot: screenA })).toEqual({
+      state: replanning,
+      effects: [],
+    });
+  });
+});

@@ -1,0 +1,51 @@
+/** How the LLM points at a node: the per-snapshot index shown as `[n]` in the context. */
+export type NodeRef = { index: number };
+
+export type ScrollDirection = 'up' | 'down' | 'left' | 'right';
+
+/** One atomic action the agent can take. Vision actions (requestVision/tapAt) come in phase 3. */
+export type AgentAction =
+  | { kind: 'tap'; target: NodeRef }
+  | { kind: 'type'; target: NodeRef; text: string; submit?: boolean }
+  | { kind: 'scroll'; direction: ScrollDirection; target?: NodeRef }
+  | { kind: 'back' }
+  | { kind: 'home' }
+  | { kind: 'launchApp'; packageName: string }
+  | { kind: 'wait'; ms: number }
+  | { kind: 'remember'; key: string; value: string }
+  | { kind: 'completeSubGoal'; summary: string }
+  | { kind: 'fail'; reason: string };
+
+/** Actions that touch the device (as opposed to bookkeeping like remember/completeSubGoal/fail). */
+export type DeviceAction = Extract<
+  AgentAction,
+  { kind: 'tap' | 'type' | 'scroll' | 'back' | 'home' | 'launchApp' | 'wait' }
+>;
+
+/** What should be true after the action; checked deterministically by the verifier. */
+export type Expectation = {
+  screenChanges?: boolean;
+  textAppears?: string;
+  textDisappears?: string;
+};
+
+/** One step decided by the LLM. */
+export type Decision = {
+  /** Short reasoning, shown in the overlay. */
+  thought: string;
+  action: AgentAction;
+  expectation: Expectation;
+  /** Self-declared by the LLM; the safety guard can still escalate it. */
+  irreversible: boolean;
+};
+
+export type SubGoal = {
+  description: string;
+  /** Verifiable completion criterion. */
+  doneWhen: string;
+};
+
+export type Plan = { subGoals: SubGoal[] };
+
+/** Working memory shared across apps during a task (e.g. prices from Mercado Libre → Keep). */
+export type WorkingMemory = Readonly<Record<string, string>>;
