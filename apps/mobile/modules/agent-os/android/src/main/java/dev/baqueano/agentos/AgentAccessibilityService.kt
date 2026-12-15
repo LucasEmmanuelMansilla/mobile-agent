@@ -7,6 +7,9 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import dev.baqueano.agentos.core.BuiltSnapshot
+import dev.baqueano.agentos.core.DeviceCommand
+import dev.baqueano.agentos.core.HardStop
 import dev.baqueano.agentos.core.SnapshotJson
 
 /**
@@ -49,18 +52,39 @@ class AgentAccessibilityService : AccessibilityService() {
     }
   }
 
+  /**
+   * The last capture handed to the agent: `tap [n]` refers to its indexes. Warm-ups never
+   * replace it, so indexes always match the screen the agent actually reasoned about.
+   */
+  @Volatile
+  private var lastCapture: BuiltSnapshot? = null
+
+  private val actuation by lazy { Actuation(this, hardStop) }
+
   /** Captures the current screen on the perception thread and reports the JSON (or an error). */
   internal fun captureAsync(onResult: (Result<String>) -> Unit) {
     perception.post {
       val start = SystemClock.elapsedRealtimeNanos()
       val result = runCatching {
-        val snapshot = Perception.capture(this) ?: throw NoWindowException()
+        val built = Perception.capture(this) ?: throw NoWindowException()
+        lastCapture = built
+        val snapshot = built.data
         SnapshotJson.encode(snapshot).also {
           val ms = (SystemClock.elapsedRealtimeNanos() - start) / 1_000_000.0
           Log.i(TAG, "capture package=${snapshot.packageName} nodes=${snapshot.nodes.size} ms=$ms")
         }
       }
       onResult(result)
+    }
+  }
+
+  /** Performs a command on the perception thread (serialized with captures). */
+  internal fun performAsync(command: DeviceCommand, onResult: (Result<Unit>) -> Unit) {
+    perception.post {
+      actuation.perform(command, lastCapture) { result ->
+        Log.i(TAG, "act $command -> ${result.exceptionOrNull()?.message ?: "ok"}")
+        onResult(result)
+      }
     }
   }
 
@@ -92,6 +116,9 @@ class AgentAccessibilityService : AccessibilityService() {
     @Volatile
     var isConnected: Boolean = false
       private set
+
+    /** Native kill switch shared by the JS bridge and (later) the overlay STOP button. */
+    val hardStop = HardStop()
 
     /** The bound service, used by the JS bridge; null when disconnected. */
     @Volatile

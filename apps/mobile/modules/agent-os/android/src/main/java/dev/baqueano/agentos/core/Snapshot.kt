@@ -43,6 +43,9 @@ data class UiSnapshotData(
   val nodes: List<SnapshotNode>,
 )
 
+/** A snapshot plus the raw node behind each index, so actions can target the exact node. */
+data class BuiltSnapshot(val data: UiSnapshotData, val sources: Map<Int, RawNode>)
+
 /** What the builder needs from an accessibility node; the Android adapter wraps AccessibilityNodeInfo. */
 interface RawNode {
   val className: String?

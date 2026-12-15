@@ -7,6 +7,7 @@ import {
   openAccessibilitySettings,
 } from '../../modules/agent-os';
 import { CaptureTool } from '../dev/capture-tool';
+import { F0NavigationTool } from '../dev/f0-navigation-tool';
 
 // Colors are hard-coded until packages/design-tokens exists.
 const COLORS = {
@@ -58,7 +59,12 @@ export default function Home() {
           <Text style={styles.buttonText}>Abrir ajustes de accesibilidad</Text>
         </Pressable>
       )}
-      {__DEV__ && status === 'connected' && <CaptureTool />}
+      {__DEV__ && status === 'connected' && (
+        <>
+          <F0NavigationTool />
+          <CaptureTool />
+        </>
+      )}
     </View>
   );
 }

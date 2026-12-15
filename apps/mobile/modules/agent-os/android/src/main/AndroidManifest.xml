@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- launchApp resolves arbitrary launcher apps (Android 11+ package visibility). Sideloaded app. -->
+  <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
   <application>
     <service
       android:name="dev.baqueano.agentos.AgentAccessibilityService"

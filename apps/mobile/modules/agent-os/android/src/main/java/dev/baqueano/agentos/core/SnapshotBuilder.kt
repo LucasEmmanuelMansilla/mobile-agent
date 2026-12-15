@@ -18,8 +18,19 @@ object SnapshotBuilder {
     id: String,
     capturedAt: Long,
     maxNodes: Int = DEFAULT_MAX_NODES,
-  ): UiSnapshotData {
+  ): UiSnapshotData = buildWithSources(root, packageName, screen, id, capturedAt, maxNodes).data
+
+  /** Like [build], also returning the raw node behind every index (actions target them). */
+  fun buildWithSources(
+    root: RawNode,
+    packageName: String,
+    screen: ScreenSize,
+    id: String,
+    capturedAt: Long,
+    maxNodes: Int = DEFAULT_MAX_NODES,
+  ): BuiltSnapshot {
     val nodes = mutableListOf<SnapshotNode>()
+    val sources = mutableMapOf<Int, RawNode>()
 
     fun visit(node: RawNode, keptParent: Int?, path: String) {
       if (nodes.size >= maxNodes || !node.isVisibleToUser) return
@@ -46,13 +57,14 @@ object SnapshotBuilder {
           bounds = bounds,
           flags = node.flags,
         )
+        sources[index] = node
         parentOfChildren = index
       }
       node.children.forEachIndexed { i, child -> visit(child, parentOfChildren, "$path.$i") }
     }
 
     visit(root, keptParent = null, path = "0")
-    return UiSnapshotData(id, capturedAt, packageName, screen, nodes)
+    return BuiltSnapshot(UiSnapshotData(id, capturedAt, packageName, screen, nodes), sources)
   }
 
   private fun clip(b: Bounds, screen: ScreenSize): Bounds? {

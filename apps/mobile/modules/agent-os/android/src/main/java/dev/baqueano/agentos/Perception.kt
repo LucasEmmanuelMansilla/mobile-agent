@@ -3,10 +3,10 @@ package dev.baqueano.agentos
 import android.accessibilityservice.AccessibilityService
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityWindowInfo
+import dev.baqueano.agentos.core.BuiltSnapshot
 import dev.baqueano.agentos.core.RawWindow
 import dev.baqueano.agentos.core.ScreenSize
 import dev.baqueano.agentos.core.SnapshotBuilder
-import dev.baqueano.agentos.core.UiSnapshotData
 import dev.baqueano.agentos.core.WindowKind
 import dev.baqueano.agentos.core.WindowSelector
 import java.util.concurrent.atomic.AtomicLong
@@ -16,7 +16,7 @@ internal object Perception {
   private val counter = AtomicLong()
 
   /** Returns null when there is no application window to perceive. */
-  fun capture(service: AccessibilityService): UiSnapshotData? {
+  fun capture(service: AccessibilityService): BuiltSnapshot? {
     val windows = service.windows.map { window ->
       val root = window.root
       RawWindow(
@@ -29,7 +29,7 @@ internal object Perception {
     val target = WindowSelector.select(windows) ?: return null
     val root = target.root ?: return null
     val metrics = service.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
-    return SnapshotBuilder.build(
+    return SnapshotBuilder.buildWithSources(
       root = root,
       packageName = target.packageName ?: "unknown",
       screen = ScreenSize(metrics.width(), metrics.height()),

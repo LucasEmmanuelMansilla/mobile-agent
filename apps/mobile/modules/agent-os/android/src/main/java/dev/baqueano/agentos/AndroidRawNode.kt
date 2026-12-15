@@ -10,7 +10,7 @@ import dev.baqueano.agentos.core.RawNode
  * Thin adapter from the platform node to the pure RawNode the SnapshotBuilder works on.
  * Every property read is an IPC-backed query, so the builder reads each one once.
  */
-internal class AndroidRawNode(private val info: AccessibilityNodeInfo) : RawNode {
+internal class AndroidRawNode(val info: AccessibilityNodeInfo) : RawNode {
   override val className: String? get() = info.className?.toString()
   override val text: String? get() = info.text?.toString()
   override val contentDescription: String? get() = info.contentDescription?.toString()

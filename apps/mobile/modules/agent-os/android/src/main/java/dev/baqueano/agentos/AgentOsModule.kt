@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import dev.baqueano.agentos.core.ActionDecoder
 import dev.baqueano.agentos.core.ComponentKey
 import dev.baqueano.agentos.core.EnabledServices
 import expo.modules.kotlin.Promise
@@ -60,6 +61,29 @@ class AgentOsModule : Module() {
         )
       }
     }
+
+    // Actuation: always resolves with { ok } / { ok: false, error } (the ActuationPort shape).
+    AsyncFunction("performAction") { action: Map<String, Any?>, promise: Promise ->
+      val command = ActionDecoder.decode(action).getOrElse {
+        return@AsyncFunction promise.resolve(mapOf("ok" to false, "error" to it.message))
+      }
+      val service = AgentAccessibilityService.instance
+        ?: return@AsyncFunction promise.resolve(
+          mapOf("ok" to false, "error" to "The accessibility service is not connected"),
+        )
+      service.performAsync(command) { result ->
+        promise.resolve(
+          result.fold(
+            onSuccess = { mapOf("ok" to true) },
+            onFailure = { mapOf("ok" to false, "error" to (it.message ?: "Action failed")) },
+          ),
+        )
+      }
+    }
+
+    // Kill switch: refuses every native action until released (new run).
+    Function("engageHardStop") { AgentAccessibilityService.hardStop.engage() }
+    Function("releaseHardStop") { AgentAccessibilityService.hardStop.release() }
 
     // Clock: resolved from a native Handler because JS timers freeze in background (spike 02).
     AsyncFunction("sleep") { ms: Int, promise: Promise ->

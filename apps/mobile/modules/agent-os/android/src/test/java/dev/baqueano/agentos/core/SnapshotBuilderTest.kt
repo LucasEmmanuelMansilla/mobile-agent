@@ -138,6 +138,16 @@ class SnapshotBuilderTest {
   }
 
   @Test
+  fun `keeps the raw source of every index so actions hit the exact node`() {
+    val title = FakeNode(className = "android.widget.TextView", text = "Display")
+    val row = FakeNode(flags = clickable, children = listOf(FakeNode(children = listOf(title))))
+    val built = SnapshotBuilder.buildWithSources(row, "com.android.settings", screen, "snap-1", 1_000L)
+    assertEquals(listOf(1, 2), built.data.nodes.map { it.index })
+    assertTrue(built.sources[1] === row)
+    assertTrue(built.sources[2] === title)
+  }
+
+  @Test
   fun `caps the number of nodes`() {
     val root = FakeNode(children = (1..10).map { FakeNode(text = "item $it") })
     assertEquals(listOf("item 1", "item 2", "item 3"), build(root, maxNodes = 3).nodes.map { it.text })

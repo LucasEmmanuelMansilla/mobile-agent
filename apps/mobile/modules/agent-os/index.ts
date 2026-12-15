@@ -1,3 +1,4 @@
+import type { ActionResult, DeviceAction } from '@baqueano/core';
 import { type UiSnapshot, parseUiSnapshot } from '@baqueano/protocol';
 import { NativeModule, requireNativeModule } from 'expo';
 
@@ -12,7 +13,15 @@ declare class AgentOsNativeModule extends NativeModule {
   captureSnapshot(): Promise<string>;
   /** Resolves after `ms` from a native Handler (JS timers freeze in background). */
   sleep(ms: number): Promise<void>;
+  /** Performs a device action on the last captured screen. Never rejects. */
+  performAction(action: NativeAction): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Kill switch: the native layer refuses every action until released. */
+  engageHardStop(): void;
+  releaseHardStop(): void;
 }
+
+/** Device actions the native layer executes; `wait` is handled by the JS clock. */
+type NativeAction = Exclude<DeviceAction, { kind: 'wait' }>;
 
 const AgentOs = requireNativeModule<AgentOsNativeModule>('AgentOs');
 
@@ -40,4 +49,21 @@ export async function captureSnapshot(): Promise<UiSnapshot> {
 
 export function nativeSleep(ms: number): Promise<void> {
   return AgentOs.sleep(ms);
+}
+
+/** Runs a device action natively; `wait` sleeps on the native clock instead. */
+export async function performAction(action: DeviceAction): Promise<ActionResult> {
+  if (action.kind === 'wait') {
+    await AgentOs.sleep(action.ms);
+    return { ok: true };
+  }
+  return AgentOs.performAction(action);
+}
+
+export function engageHardStop(): void {
+  AgentOs.engageHardStop();
+}
+
+export function releaseHardStop(): void {
+  AgentOs.releaseHardStop();
 }
