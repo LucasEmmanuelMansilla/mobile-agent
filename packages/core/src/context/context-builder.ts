@@ -102,10 +102,20 @@ export function buildContext(snapshot: UiSnapshot, options: ContextOptions = {})
     return false;
   };
 
+  /**
+   * A label-less toggle (Settings switches keep their title in the row, not in the Switch) must
+   * not disappear: its checked state is often the very thing the agent needs to verify.
+   */
+  const borrowedLabel = (node: UiNode): string => {
+    if (!node.flags.checkable || node.parent === undefined) return '';
+    const parent = byIndex.get(node.parent);
+    return parent ? labelOf(parent) : '';
+  };
+
   const lines = [`app: ${snapshot.packageName}`];
   for (const node of snapshot.nodes) {
     if (isInteractive(node)) {
-      const label = labelOf(node);
+      const label = labelOf(node) || borrowedLabel(node);
       if (!label && !node.flags.editable) continue;
       const hint = normalize(node.hint);
       const placeholder = !label && hint ? ` placeholder ${quote(hint, max)}` : '';

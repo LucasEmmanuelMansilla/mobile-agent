@@ -139,6 +139,27 @@ describe('buildContext', () => {
       expect(ctx).toContain('[2] Button "Carrito" (clickable)');
     });
 
+    it('keeps a label-less switch with its state, borrowing the label of its row', () => {
+      // Android Settings: the row has the title, the Switch itself has no text.
+      const snap = snapshot('com.android.settings', [
+        { index: 1, role: 'LinearLayout', flags: { clickable: true } },
+        { index: 2, parent: 1, role: 'TextView', text: 'Dark theme' },
+        {
+          index: 3,
+          parent: 1,
+          role: 'Switch',
+          flags: { clickable: true, checkable: true, checked: true },
+        },
+      ]);
+      expect(buildContext(snap)).toBe(
+        [
+          'app: com.android.settings',
+          '[1] LinearLayout "Dark theme" (clickable)',
+          '[3] Switch "Dark theme" (clickable, checkable, checked)',
+        ].join('\n'),
+      );
+    });
+
     it('keeps empty editable fields and shows their placeholder', () => {
       const snap = snapshot('com.mercadolibre', [
         {

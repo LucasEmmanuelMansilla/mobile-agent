@@ -9,6 +9,7 @@ export {
   isIrreversible,
 } from './safety/safety-guard';
 export type * from './ports/types';
+export { AgentRuntime, type RuntimeOptions, type RuntimePorts } from './runtime/agent-runtime';
 export { nodeLabel } from './text/label';
 export { normalizeText } from './text/normalize';
 export {
