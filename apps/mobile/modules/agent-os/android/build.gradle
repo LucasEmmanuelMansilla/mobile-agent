@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.baqueano.agentos'
+version = '0.1.0'
+
+android {
+  namespace "dev.baqueano.agentos"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // Pure-JVM logic under dev.baqueano.agentos.core is unit-tested on the JVM (no device).
+  testImplementation 'junit:junit:4.13.2'
+}
