@@ -1,0 +1,22 @@
+{
+  "name": "@baqueano/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agent engine in pure TypeScript: domain, plan-execute-verify loop, services and ports.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@baqueano/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
+    "vitest": "^5.1.2"
+  }
+}
