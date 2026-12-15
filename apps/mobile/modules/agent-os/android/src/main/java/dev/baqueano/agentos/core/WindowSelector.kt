@@ -2,7 +2,12 @@ package dev.baqueano.agentos.core
 
 enum class WindowKind { APPLICATION, SYSTEM, INPUT_METHOD, ACCESSIBILITY_OVERLAY, OTHER }
 
-data class RawWindow(val kind: WindowKind, val isActive: Boolean, val root: RawNode?)
+data class RawWindow(
+  val kind: WindowKind,
+  val isActive: Boolean,
+  val root: RawNode?,
+  val packageName: String? = null,
+)
 
 /**
  * Chooses which window the agent perceives: the active application window, else the first
