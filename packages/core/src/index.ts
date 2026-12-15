@@ -8,6 +8,8 @@ export {
   assessDecision,
   isIrreversible,
 } from './safety/safety-guard';
+export type * from './ports/types';
+export { nodeLabel } from './text/label';
 export { normalizeText } from './text/normalize';
 export {
   type VerifyFailure,

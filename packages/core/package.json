@@ -5,7 +5,8 @@
   "description": "Agent engine in pure TypeScript: domain, plan-execute-verify loop, services and ports.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/snapshot-builder.ts"
   },
   "scripts": {
     "test": "vitest run",

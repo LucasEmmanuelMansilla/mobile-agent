@@ -1,7 +1,7 @@
-import type { UiNode, UiSnapshot } from '@baqueano/protocol';
+import type { UiSnapshot } from '@baqueano/protocol';
 
 import type { Decision } from '../domain/types';
-import { normalizeText } from '../text/normalize';
+import { nodeLabel } from '../text/label';
 
 export type SafetyAssessment = { irreversible: boolean; reasons: string[] };
 
@@ -77,21 +77,6 @@ const fold = (text: string) =>
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase();
 
-/** Visible label of a node: its own text/description plus its descendants', skipping passwords. */
-function labelOf(target: UiNode, snapshot: UiSnapshot): string {
-  const pieces: string[] = [];
-  const visit = (node: UiNode) => {
-    if (node.flags.password) return;
-    for (const value of [node.text, node.desc]) {
-      const piece = normalizeText(value);
-      if (piece && !pieces.includes(piece)) pieces.push(piece);
-    }
-    for (const child of snapshot.nodes) if (child.parent === node.index) visit(child);
-  };
-  visit(target);
-  return pieces.join(' ');
-}
-
 /**
  * Deterministic second opinion on whether a decision needs human confirmation. It only
  * escalates (never downgrades the model's own flag) and is independent of the LLM, so a
@@ -121,7 +106,7 @@ export function assessDecision(
   if (action.kind === 'tap' || action.kind === 'type') {
     const target = snapshot.nodes.find((n) => n.index === action.target.index);
     if (target) {
-      const label = labelOf(target, snapshot);
+      const label = nodeLabel(target, snapshot);
       if (IRREVERSIBLE_VERBS.test(fold(label))) reasons.push(`irreversible action: "${label}"`);
       if (action.kind === 'type' && target.flags.password) {
         reasons.push('types into a password field');
