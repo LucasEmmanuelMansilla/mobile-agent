@@ -5,6 +5,7 @@ import type {
   DeviceAction,
   Expectation,
   Plan,
+  StepRecord,
   SubGoal,
   WorkingMemory,
 } from '../domain/types';
@@ -21,11 +22,16 @@ export type RunContext = {
   memory: WorkingMemory;
   /** User asked to pause: the next device action is held until `Resumed`. */
   pauseRequested: boolean;
+  /** Most recent steps, oldest first (bounded by `MAX_HISTORY`). */
+  history: readonly StepRecord[];
 };
+
+export const MAX_HISTORY = 8;
 
 export type AgentState =
   | { phase: 'idle' }
-  | { phase: 'planning'; goal: string }
+  /** Captures the screen first (no snapshot yet), then asks for a plan that starts from it. */
+  | { phase: 'planning'; goal: string; snapshot?: UiSnapshot }
   | ({ phase: 'observing' } & RunContext)
   | ({ phase: 'deciding'; snapshot: UiSnapshot } & RunContext)
   | ({ phase: 'awaitingConfirmation'; snapshot: UiSnapshot; decision: Decision } & RunContext)
@@ -37,7 +43,8 @@ export type AgentState =
       decision: Decision;
       after?: UiSnapshot;
     } & RunContext)
-  | ({ phase: 'replanning'; reason: string } & RunContext)
+  /** Plans again from `snapshot`; without one it captures the screen first. */
+  | ({ phase: 'replanning'; reason: string; snapshot?: UiSnapshot } & RunContext)
   | { phase: 'done'; summary: string }
   | { phase: 'failed'; reason: string }
   | { phase: 'aborted' };
@@ -62,7 +69,15 @@ export type AgentEvent =
 
 /** Side effects the runtime must perform; each one eventually feeds an event back. */
 export type AgentEffect =
-  | { type: 'RequestPlan'; goal: string; replanReason?: string; memory?: WorkingMemory }
+  | {
+      type: 'RequestPlan';
+      goal: string;
+      /** The screen the plan must start from. */
+      snapshot: UiSnapshot;
+      replanReason?: string;
+      memory: WorkingMemory;
+      history: readonly StepRecord[];
+    }
   | { type: 'CaptureSnapshot' }
   | {
       type: 'RequestDecision';
@@ -70,6 +85,7 @@ export type AgentEffect =
       subGoal: SubGoal;
       snapshot: UiSnapshot;
       memory: WorkingMemory;
+      history: readonly StepRecord[];
     }
   | { type: 'AskConfirmation'; decision: Decision }
   | { type: 'Act'; action: DeviceAction }

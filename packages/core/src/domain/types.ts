@@ -49,5 +49,18 @@ export type SubGoal = {
 
 export type Plan = { subGoals: SubGoal[] };
 
+/**
+ * What happened with one decision, kept so the model knows what it just did. The target is
+ * stored as its label: `[n]` indices are only valid on the screen they came from.
+ */
+export type StepRecord = {
+  thought: string;
+  action: AgentAction;
+  target?: string;
+  result: 'ok' | 'unverified' | 'failed' | 'rejected';
+  /** Why it was not ok (verifier reason, dispatch error). */
+  detail?: string;
+};
+
 /** Working memory shared across apps during a task (e.g. prices from Mercado Libre → Keep). */
 export type WorkingMemory = Readonly<Record<string, string>>;

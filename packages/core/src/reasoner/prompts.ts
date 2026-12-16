@@ -1,4 +1,4 @@
-import type { WorkingMemory } from '../domain/types';
+import type { StepRecord, WorkingMemory } from '../domain/types';
 import type { DecisionRequest, PlanRequest } from '../ports/types';
 
 /**
@@ -13,7 +13,7 @@ const LANGUAGE_RULE =
 
 const PLAN_SYSTEM = `You are Baqueano, an agent that operates an Android phone for its owner by reading the accessibility tree and tapping, typing and scrolling like a person would.
 
-Break the user's goal into a short ordered list of sub-goals (1 to 6). Each sub-goal has:
+Break the user's goal into a short ordered list of sub-goals (1 to 6). Start from the current screen: skip anything that is already done on it (if Settings is already open, do not plan to open it). Each sub-goal has:
 - description: what to achieve, in one sentence.
 - doneWhen: a criterion that can be checked by looking at the screen (a title, a toggle state, a text that appears). The device may use a different language than the goal, so describe the state rather than quoting labels you have not seen.
 
@@ -42,6 +42,8 @@ Safety:
 - Never type passwords, card numbers or one-time codes; use fail instead.
 - If the screen does not match what you expected, recover (back, scroll, wait) instead of guessing.
 
+Recent steps tell you what you just did and how it went. Use them to know where you are; never repeat an action that was rejected by the owner, and do not retry one that failed or was not verified without changing something first (another target, scroll, back, launchApp).
+
 thought: one short sentence (max 80 characters), in the first person, that tells the owner what you are doing (e.g. "Entro a Pantalla").
 ${LANGUAGE_RULE}`;
 
@@ -51,6 +53,50 @@ function memoryLines(memory: WorkingMemory | undefined): string {
   return ['Memory:', ...entries.map(([key, value]) => `- ${key}: ${value}`)].join('\n');
 }
 
+function describeAction(step: StepRecord): string {
+  const { action } = step;
+  const target = step.target === undefined ? '' : ` "${step.target}"`;
+  switch (action.kind) {
+    case 'type':
+      return `type${target} text "${action.text}"`;
+    case 'scroll':
+      return `scroll${target} ${action.direction}`;
+    case 'launchApp':
+      return `launchApp ${action.packageName}`;
+    case 'wait':
+      return `wait ${action.ms}ms`;
+    case 'remember':
+      return `remember ${action.key}`;
+    case 'completeSubGoal':
+      return `completeSubGoal: ${action.summary}`;
+    case 'fail':
+      return `fail: ${action.reason}`;
+    default:
+      return `${action.kind}${target}`;
+  }
+}
+
+function describeResult(step: StepRecord): string {
+  switch (step.result) {
+    case 'ok':
+      return 'ok';
+    case 'unverified':
+      return `not verified (${step.detail ?? 'unknown'})`;
+    case 'failed':
+      return `failed (${step.detail ?? 'unknown'})`;
+    case 'rejected':
+      return 'rejected by the owner';
+  }
+}
+
+function historyLines(history: readonly StepRecord[]): string {
+  if (history.length === 0) return 'Recent steps: (none)';
+  return [
+    'Recent steps (oldest first):',
+    ...history.map((step, i) => `${i + 1}. ${describeAction(step)} → ${describeResult(step)}`),
+  ].join('\n');
+}
+
 export function planPrompt(request: PlanRequest): Prompt {
   const parts = [`Goal: ${request.goal}`];
   if (request.replanReason !== undefined) {
@@ -58,7 +104,11 @@ export function planPrompt(request: PlanRequest): Prompt {
       `The previous plan failed: ${request.replanReason}. Plan again from the current state.`,
     );
   }
-  parts.push(memoryLines(request.memory));
+  parts.push(
+    memoryLines(request.memory),
+    historyLines(request.history),
+    `Current screen:\n${request.context}`,
+  );
   return { system: PLAN_SYSTEM, user: parts.join('\n\n') };
 }
 
@@ -67,6 +117,7 @@ export function decisionPrompt(request: DecisionRequest): Prompt {
     `Goal: ${request.goal}`,
     `Current sub-goal: ${request.subGoal.description}\nDone when: ${request.subGoal.doneWhen}`,
     memoryLines(request.memory),
+    historyLines(request.history),
     `Screen:\n${request.context}`,
   ].join('\n\n');
   return { system: DECISION_SYSTEM, user };

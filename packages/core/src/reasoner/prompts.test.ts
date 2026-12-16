@@ -1,12 +1,59 @@
 import { describe, expect, it } from 'vitest';
 
+import type { StepRecord } from '../domain/types';
 import { decisionPrompt, planPrompt } from './prompts';
 
 const CONTEXT = 'app: com.android.settings\n[26] Button "Display" (clickable)';
+const BASE_PLAN = {
+  goal: 'Entrá a Pantalla en Ajustes',
+  context: CONTEXT,
+  memory: {},
+  history: [],
+};
+
+const HISTORY: StepRecord[] = [
+  {
+    thought: 'Abro Ajustes',
+    action: { kind: 'launchApp', packageName: 'com.android.settings' },
+    result: 'ok',
+  },
+  {
+    thought: 'Entro a Display',
+    action: { kind: 'tap', target: { index: 26 } },
+    target: 'Display',
+    result: 'ok',
+  },
+  {
+    thought: 'Entro a Dark theme',
+    action: { kind: 'tap', target: { index: 5 } },
+    target: 'Dark theme',
+    result: 'unverified',
+    detail: 'TextNotFound: "Display"',
+  },
+  {
+    thought: 'Busco',
+    action: { kind: 'type', target: { index: 3 }, text: 'brillo' },
+    target: 'Search',
+    result: 'failed',
+    detail: 'node gone',
+  },
+  {
+    thought: 'Activo el tema',
+    action: { kind: 'tap', target: { index: 7 } },
+    target: 'Use Dark theme',
+    result: 'rejected',
+  },
+  { thought: 'Bajo', action: { kind: 'scroll', direction: 'down' }, result: 'ok' },
+  {
+    thought: 'Listo',
+    action: { kind: 'completeSubGoal', summary: 'Estoy en Display' },
+    result: 'ok',
+  },
+];
 
 describe('planPrompt', () => {
   it('states the goal and asks for verifiable sub-goals', () => {
-    const { system, user } = planPrompt({ goal: 'Entrá a Pantalla en Ajustes' });
+    const { system, user } = planPrompt(BASE_PLAN);
     expect(user).toContain('Entrá a Pantalla en Ajustes');
     expect(system).toMatch(/doneWhen/);
     expect(system).toMatch(/Rioplatense Spanish/);
@@ -17,7 +64,7 @@ describe('planPrompt', () => {
 
   it('includes why it is replanning and what is already remembered', () => {
     const { user } = planPrompt({
-      goal: 'g',
+      ...BASE_PLAN,
       replanReason: 'The tap had no visible effect',
       memory: { precio: '$ 10.000' },
     });
@@ -27,12 +74,27 @@ describe('planPrompt', () => {
   });
 });
 
+describe('planPrompt: where the plan starts', () => {
+  it('shows the current screen and asks to skip what is already done', () => {
+    const { system, user } = planPrompt(BASE_PLAN);
+    expect(user).toContain(`Current screen:\n${CONTEXT}`);
+    expect(system).toMatch(/start from the current screen/i);
+    expect(user).toMatch(/recent steps: \(none\)/i);
+  });
+
+  it('tells the planner what was already tried', () => {
+    const { user } = planPrompt({ ...BASE_PLAN, history: HISTORY });
+    expect(user).toContain('3. tap "Dark theme" → not verified (TextNotFound: "Display")');
+  });
+});
+
 describe('decisionPrompt', () => {
   const request = {
     goal: 'Entrá a Pantalla en Ajustes',
     subGoal: { description: 'Abrir Pantalla', doneWhen: 'Se ve el título Pantalla' },
     context: CONTEXT,
     memory: {},
+    history: [],
   };
 
   it('gives the model the goal, the current sub-goal and the screen', () => {
@@ -58,5 +120,42 @@ describe('decisionPrompt', () => {
     expect(system).toMatch(/completeSubGoal/);
     expect(system).toMatch(/Rioplatense Spanish/);
     expect(system).toMatch(/first person/i);
+  });
+});
+
+describe('decisionPrompt: recent steps', () => {
+  const request = {
+    goal: 'g',
+    subGoal: { description: 's', doneWhen: 'd' },
+    context: CONTEXT,
+    memory: {},
+    history: HISTORY,
+  };
+
+  it('lists what the agent just did and how each step went, oldest first', () => {
+    const { user } = decisionPrompt(request);
+    expect(user).toContain(
+      [
+        'Recent steps (oldest first):',
+        '1. launchApp com.android.settings → ok',
+        '2. tap "Display" → ok',
+        '3. tap "Dark theme" → not verified (TextNotFound: "Display")',
+        '4. type "Search" text "brillo" → failed (node gone)',
+        '5. tap "Use Dark theme" → rejected by the owner',
+        '6. scroll down → ok',
+        '7. completeSubGoal: Estoy en Display → ok',
+      ].join('\n'),
+    );
+  });
+
+  it('tells the model to learn from them instead of looping', () => {
+    const { system } = decisionPrompt(request);
+    expect(system).toMatch(/recent steps/i);
+    expect(system).toMatch(/never repeat .*rejected/i);
+    expect(system).toMatch(/failed/);
+  });
+
+  it('says so when there are none', () => {
+    expect(decisionPrompt({ ...request, history: [] }).user).toMatch(/recent steps: \(none\)/i);
   });
 });

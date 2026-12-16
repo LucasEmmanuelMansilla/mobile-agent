@@ -113,7 +113,10 @@ describe('AgentRuntime', () => {
 
     expect(final).toEqual({ phase: 'done', summary: 'Listo' });
     expect(device.performed).toEqual([{ kind: 'tap', target: { index: 1 } }]);
-    expect(reasoner.planRequests).toEqual([{ goal: GOAL }]);
+    // The plan is made looking at the screen the agent starts from.
+    expect(reasoner.planRequests).toEqual([
+      { goal: GOAL, context: buildContext(off), memory: {}, history: [] },
+    ]);
     expect(reasoner.decisionRequests).toHaveLength(2);
   });
 
@@ -126,9 +129,13 @@ describe('AgentRuntime', () => {
       subGoal: plan.subGoals[0],
       context: buildContext(off),
       memory: {},
+      history: [],
     });
-    // After the verified toggle, the next decision sees the new screen.
+    // After the verified toggle, the next decision sees the new screen and what it just did.
     expect(reasoner.decisionRequests[1]?.context).toContain('checked');
+    expect(reasoner.decisionRequests[1]?.history).toEqual([
+      { thought: 'paso', action: toggle.action, target: 'Dark theme', result: 'ok' },
+    ]);
   });
 
   it('asks for confirmation with the safety guard reasons and acts only when confirmed', async () => {
@@ -157,8 +164,17 @@ describe('AgentRuntime', () => {
     expect(device.performed).toEqual([]);
     expect(reasoner.planRequests[1]).toEqual({
       goal: GOAL,
+      context: buildContext(danger),
       replanReason: 'User rejected: Elimino la cuenta',
       memory: {},
+      history: [
+        {
+          thought: 'Elimino la cuenta',
+          action: remove.action,
+          target: 'Eliminar cuenta',
+          result: 'rejected',
+        },
+      ],
     });
   });
 
@@ -241,7 +257,8 @@ describe('AgentRuntime', () => {
     await new AgentRuntime(ports, { onTransition: (state) => phases.push(state.phase) }).run(GOAL);
     expect(phases).toEqual([
       'planning',
-      'observing',
+      // The screen captured for planning is reused for the first decision.
+      'planning',
       'deciding',
       // Flipping a switch always asks the owner first (safety guard).
       'awaitingConfirmation',

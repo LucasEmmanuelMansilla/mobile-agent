@@ -1,6 +1,13 @@
 import type { LanguageTier, ProxyMessage, UiSnapshot } from '@baqueano/protocol';
 
-import type { Decision, DeviceAction, Plan, SubGoal, WorkingMemory } from '../domain/types';
+import type {
+  Decision,
+  DeviceAction,
+  Plan,
+  StepRecord,
+  SubGoal,
+  WorkingMemory,
+} from '../domain/types';
 
 /** Reads the current screen. Adapter: native `agent-os` module; fake: SimulatedDevice. */
 export interface PerceptionPort {
@@ -14,7 +21,14 @@ export interface ActuationPort {
   perform(action: DeviceAction): Promise<ActionResult>;
 }
 
-export type PlanRequest = { goal: string; replanReason?: string; memory?: WorkingMemory };
+export type PlanRequest = {
+  goal: string;
+  /** The current screen rendered by the context builder: the plan starts from here. */
+  context: string;
+  replanReason?: string;
+  memory: WorkingMemory;
+  history: readonly StepRecord[];
+};
 
 export type DecisionRequest = {
   goal: string;
@@ -22,6 +36,8 @@ export type DecisionRequest = {
   /** The snapshot rendered by the context builder. */
   context: string;
   memory: WorkingMemory;
+  /** Most recent steps, oldest first. */
+  history: readonly StepRecord[];
 };
 
 /**

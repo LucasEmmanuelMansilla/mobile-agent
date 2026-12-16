@@ -15,14 +15,16 @@ const request: DecisionRequest = {
   subGoal: plan.subGoals[0] ?? { description: '', doneWhen: '' },
   context: 'app: com.android.settings',
   memory: {},
+  history: [],
 };
+const planRequest = (goal: string) => ({ goal, context: 'app: x', memory: {}, history: [] });
 
 describe('ScriptedReasoner', () => {
   it('returns scripted plans and decisions in order and records the requests', async () => {
     const reasoner = new ScriptedReasoner({ plans: [plan], decisions: [tap] });
-    expect(await reasoner.plan({ goal: 'Activá el modo oscuro' })).toBe(plan);
+    expect(await reasoner.plan(planRequest('Activá el modo oscuro'))).toBe(plan);
     expect(await reasoner.decide(request)).toBe(tap);
-    expect(reasoner.planRequests).toEqual([{ goal: 'Activá el modo oscuro' }]);
+    expect(reasoner.planRequests).toEqual([planRequest('Activá el modo oscuro')]);
     expect(reasoner.decisionRequests).toEqual([request]);
   });
 
@@ -36,7 +38,7 @@ describe('ScriptedReasoner', () => {
 
   it('fails loudly when the script runs out', async () => {
     const reasoner = new ScriptedReasoner({ plans: [], decisions: [] });
-    await expect(reasoner.plan({ goal: 'x' })).rejects.toThrow(
+    await expect(reasoner.plan(planRequest('x'))).rejects.toThrow(
       'ScriptedReasoner: no plan left for "x"',
     );
     await expect(reasoner.decide(request)).rejects.toThrow(

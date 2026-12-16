@@ -123,9 +123,13 @@ export class AgentRuntime {
     const { perception, actuation, reasoner, confirmation, clock } = this.ports;
     switch (effect.type) {
       case 'RequestPlan': {
-        const request: PlanRequest = { goal: effect.goal };
+        const request: PlanRequest = {
+          goal: effect.goal,
+          context: buildContext(effect.snapshot),
+          memory: effect.memory,
+          history: effect.history,
+        };
         if (effect.replanReason !== undefined) request.replanReason = effect.replanReason;
-        if (effect.memory !== undefined) request.memory = effect.memory;
         return { type: 'PlanReady', plan: await reasoner.plan(request) };
       }
 
@@ -140,6 +144,7 @@ export class AgentRuntime {
           subGoal: effect.subGoal,
           context: buildContext(effect.snapshot),
           memory: effect.memory,
+          history: effect.history,
         });
         return { type: 'DecisionMade', decision };
       }

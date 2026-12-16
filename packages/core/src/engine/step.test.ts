@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { AgentAction, Decision, Plan } from '../domain/types';
+import type { AgentAction, Decision, Plan, StepRecord } from '../domain/types';
 import { snapshot } from '../testing/snapshot-builder';
 import { createStep } from './step';
 import type { AgentEvent, AgentState, RunContext } from './types';
@@ -32,6 +32,7 @@ const ctx = (over: Partial<RunContext> = {}): RunContext => ({
   replans: 0,
   memory: {},
   pauseRequested: false,
+  history: [],
   ...over,
 });
 
@@ -53,23 +54,48 @@ function run(state: AgentState, ...events: AgentEvent[]) {
 }
 
 describe('engine step: happy path', () => {
-  it('idle + GoalSubmitted → planning, asks for a plan', () => {
+  it('idle + GoalSubmitted → planning, looks at the screen first', () => {
     expect(step({ phase: 'idle' }, { type: 'GoalSubmitted', goal: GOAL })).toEqual({
       state: { phase: 'planning', goal: GOAL },
-      effects: [{ type: 'RequestPlan', goal: GOAL }],
-    });
-  });
-
-  it('planning + PlanReady → observing the first sub-goal, captures the screen', () => {
-    expect(step({ phase: 'planning', goal: GOAL }, { type: 'PlanReady', plan })).toEqual({
-      state: { phase: 'observing', ...ctx() },
       effects: [{ type: 'CaptureSnapshot' }],
     });
   });
 
+  it('planning + SnapshotCaptured → asks for a plan that starts from the current screen', () => {
+    expect(
+      step({ phase: 'planning', goal: GOAL }, { type: 'SnapshotCaptured', snapshot: screenA }),
+    ).toEqual({
+      state: { phase: 'planning', goal: GOAL, snapshot: screenA },
+      effects: [{ type: 'RequestPlan', goal: GOAL, snapshot: screenA, memory: {}, history: [] }],
+    });
+  });
+
+  it('planning + PlanReady → decides the first sub-goal on the screen it planned from', () => {
+    expect(
+      step({ phase: 'planning', goal: GOAL, snapshot: screenA }, { type: 'PlanReady', plan }),
+    ).toEqual({
+      state: { phase: 'deciding', snapshot: screenA, ...ctx() },
+      effects: [
+        {
+          type: 'RequestDecision',
+          goal: GOAL,
+          subGoal: plan.subGoals[0],
+          snapshot: screenA,
+          memory: {},
+          history: [],
+        },
+      ],
+    });
+  });
+
+  it('ignores a plan that arrives before the screen was captured', () => {
+    const planning: AgentState = { phase: 'planning', goal: GOAL };
+    expect(step(planning, { type: 'PlanReady', plan })).toEqual({ state: planning, effects: [] });
+  });
+
   it('an empty plan means there is nothing to do', () => {
     const { state } = step(
-      { phase: 'planning', goal: GOAL },
+      { phase: 'planning', goal: GOAL, snapshot: screenA },
       { type: 'PlanReady', plan: { subGoals: [] } },
     );
     expect(state).toEqual({ phase: 'done', summary: 'Nothing to do' });
@@ -87,6 +113,7 @@ describe('engine step: happy path', () => {
           subGoal: plan.subGoals[0],
           snapshot: screenA,
           memory: {},
+          history: [],
         },
       ],
     });
@@ -123,7 +150,7 @@ describe('engine step: happy path', () => {
     ]);
   });
 
-  it('a met expectation reuses the new screen for the next decision (no extra capture)', () => {
+  it('a met expectation records the step and reuses the new screen for the next decision', () => {
     const verifying: AgentState = {
       phase: 'verifying',
       before: screenA,
@@ -131,8 +158,12 @@ describe('engine step: happy path', () => {
       decision: tap,
       ...ctx({ steps: 1 }),
     };
+    // The label is taken from the screen the action was decided on: indices change, labels don't.
+    const history: StepRecord[] = [
+      { thought: 'Toco Display', action: tap.action, target: 'Display', result: 'ok' },
+    ];
     expect(step(verifying, { type: 'Verified', met: true })).toEqual({
-      state: { phase: 'deciding', snapshot: screenB, ...ctx({ steps: 1 }) },
+      state: { phase: 'deciding', snapshot: screenB, ...ctx({ steps: 1, history }) },
       effects: [
         {
           type: 'RequestDecision',
@@ -140,9 +171,30 @@ describe('engine step: happy path', () => {
           subGoal: plan.subGoals[0],
           snapshot: screenB,
           memory: {},
+          history,
         },
       ],
     });
+  });
+
+  it('keeps only the most recent steps', () => {
+    const old = Array.from({ length: 8 }, (_, i) => ({
+      thought: `paso ${i}`,
+      action: { kind: 'back' } as const,
+      result: 'ok' as const,
+    }));
+    const verifying: AgentState = {
+      phase: 'verifying',
+      before: screenA,
+      after: screenB,
+      decision: tap,
+      ...ctx({ steps: 1, history: old }),
+    };
+    const { state } = step(verifying, { type: 'Verified', met: true });
+    const history = 'history' in state ? state.history : [];
+    expect(history).toHaveLength(8);
+    expect(history[0]?.thought).toBe('paso 1');
+    expect(history[7]?.thought).toBe('Toco Display');
   });
 
   it('completing a sub-goal moves to the next one with a fresh screen and replan budget', () => {
@@ -153,7 +205,12 @@ describe('engine step: happy path', () => {
     );
     expect(state).toEqual({
       phase: 'observing',
-      ...ctx({ subGoalIndex: 1, steps: 3, replans: 0 }),
+      ...ctx({
+        subGoalIndex: 1,
+        steps: 3,
+        replans: 0,
+        history: [{ thought: 'Toco Display', action: done.action, result: 'ok' as const }],
+      }),
     });
     expect(effects).toEqual([{ type: 'CaptureSnapshot' }]);
   });
@@ -173,8 +230,8 @@ describe('engine step: happy path', () => {
     const final = run(
       { phase: 'idle' },
       { type: 'GoalSubmitted', goal: GOAL },
-      { type: 'PlanReady', plan },
       { type: 'SnapshotCaptured', snapshot: screenA },
+      { type: 'PlanReady', plan },
       { type: 'DecisionMade', decision: tap },
       { type: 'ActionDispatched', ok: true },
       { type: 'SnapshotCaptured', snapshot: screenB },
@@ -201,10 +258,13 @@ describe('engine step: bookkeeping actions', () => {
       { phase: 'deciding', snapshot: screenA, ...ctx() },
       { type: 'DecisionMade', decision: remember },
     );
+    const history: StepRecord[] = [
+      { thought: 'Toco Display', action: remember.action, result: 'ok' },
+    ];
     expect(state).toEqual({
       phase: 'deciding',
       snapshot: screenA,
-      ...ctx({ steps: 1, memory: { precio1: '$ 55.155' } }),
+      ...ctx({ steps: 1, memory: { precio1: '$ 55.155' }, history }),
     });
     expect(effects).toEqual([
       {
@@ -213,6 +273,7 @@ describe('engine step: bookkeeping actions', () => {
         subGoal: plan.subGoals[0],
         snapshot: screenA,
         memory: { precio1: '$ 55.155' },
+        history,
       },
     ]);
   });
@@ -272,7 +333,7 @@ describe('engine step: safety', () => {
     });
   });
 
-  it('rejected → replanning with the reason, never retrying the same action', () => {
+  it('rejected → records the rejection and looks at the screen again before replanning', () => {
     const waiting: AgentState = {
       phase: 'awaitingConfirmation',
       snapshot: screenA,
@@ -280,13 +341,25 @@ describe('engine step: safety', () => {
       ...ctx({ steps: 1 }),
     };
     const { state, effects } = step(waiting, { type: 'Rejected' });
+    // The target [9] is not on screen, so the record has no label.
+    const history: StepRecord[] = [{ thought: 'Envío', action: send.action, result: 'rejected' }];
+    // The owner may have taken a while: the screen is captured again before planning.
     expect(state).toEqual({
       phase: 'replanning',
       reason: 'User rejected: Envío',
-      ...ctx({ steps: 1, replans: 1 }),
+      ...ctx({ steps: 1, replans: 1, history }),
     });
-    expect(effects).toEqual([
-      { type: 'RequestPlan', goal: GOAL, replanReason: 'User rejected: Envío', memory: {} },
+    expect(effects).toEqual([{ type: 'CaptureSnapshot' }]);
+
+    expect(step(state, { type: 'SnapshotCaptured', snapshot: screenB }).effects).toEqual([
+      {
+        type: 'RequestPlan',
+        goal: GOAL,
+        snapshot: screenB,
+        replanReason: 'User rejected: Envío',
+        memory: {},
+        history,
+      },
     ]);
   });
 
@@ -359,19 +432,36 @@ describe('engine step: recovery and budgets', () => {
     ...ctx({ steps: 1 }),
   };
 
-  it('a failed verification replans with the reason', () => {
+  it('a failed verification records why and replans on the screen it ended on', () => {
     const { state, effects } = step(verifying, {
       type: 'Verified',
       met: false,
       reason: 'NoEffect',
     });
+    const history: StepRecord[] = [
+      {
+        thought: 'Toco Display',
+        action: tap.action,
+        target: 'Display',
+        result: 'unverified',
+        detail: 'NoEffect',
+      },
+    ];
     expect(state).toEqual({
       phase: 'replanning',
       reason: 'NoEffect',
-      ...ctx({ steps: 1, replans: 1 }),
+      snapshot: screenA,
+      ...ctx({ steps: 1, replans: 1, history }),
     });
     expect(effects).toEqual([
-      { type: 'RequestPlan', goal: GOAL, replanReason: 'NoEffect', memory: {} },
+      {
+        type: 'RequestPlan',
+        goal: GOAL,
+        snapshot: screenA,
+        replanReason: 'NoEffect',
+        memory: {},
+        history,
+      },
     ]);
   });
 
@@ -382,29 +472,48 @@ describe('engine step: recovery and budgets', () => {
       decision: tap,
       ...ctx({ steps: 1 }),
     };
-    const { state } = step(acting, { type: 'ActionDispatched', ok: false, error: 'node gone' });
+    const { state, effects } = step(acting, {
+      type: 'ActionDispatched',
+      ok: false,
+      error: 'node gone',
+    });
+    // The screen moved under the agent: plan again from a fresh capture, not the stale one.
     expect(state).toMatchObject({
       phase: 'replanning',
       reason: 'Action failed: node gone',
       replans: 1,
+      history: [{ result: 'failed', detail: 'node gone' }],
     });
+    expect('snapshot' in state && state.snapshot).toBe(false);
+    expect(effects).toEqual([{ type: 'CaptureSnapshot' }]);
   });
 
-  it('a revised plan restarts from its first sub-goal', () => {
+  it('a revised plan restarts from its first sub-goal on the same screen', () => {
     const revised: Plan = {
       subGoals: [{ description: 'Buscar Display', doneWhen: 'Display visible' }],
     };
     const replanning: AgentState = {
       phase: 'replanning',
       reason: 'NoEffect',
+      snapshot: screenA,
       ...ctx({ subGoalIndex: 1, steps: 2, replans: 1 }),
     };
     expect(step(replanning, { type: 'PlanReady', plan: revised })).toEqual({
       state: {
-        phase: 'observing',
+        phase: 'deciding',
+        snapshot: screenA,
         ...ctx({ plan: revised, subGoalIndex: 0, steps: 2, replans: 1 }),
       },
-      effects: [{ type: 'CaptureSnapshot' }],
+      effects: [
+        {
+          type: 'RequestDecision',
+          goal: GOAL,
+          subGoal: revised.subGoals[0],
+          snapshot: screenA,
+          memory: {},
+          history: [],
+        },
+      ],
     });
   });
 
@@ -472,6 +581,7 @@ describe('engine step: recovery and budgets', () => {
     const replanning: AgentState = {
       phase: 'replanning',
       reason: 'NoEffect',
+      snapshot: screenA,
       ...ctx({ replans: 1 }),
     };
     expect(step(replanning, { type: 'SnapshotCaptured', snapshot: screenA })).toEqual({

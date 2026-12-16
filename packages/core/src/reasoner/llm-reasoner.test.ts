@@ -40,12 +40,18 @@ const DECISION_REQUEST = {
   subGoal: { description: 's', doneWhen: 'd' },
   context: 'app: x',
   memory: {},
+  history: [],
 };
 
 describe('LlmReasoner.plan', () => {
   it('asks the smart tier with the plan schema and returns the plan', async () => {
     const { llm, requests } = fakeLlm(PLAN);
-    const plan = await new LlmReasoner(llm).plan({ goal: 'Entrá a Pantalla' });
+    const plan = await new LlmReasoner(llm).plan({
+      goal: 'Entrá a Pantalla',
+      context: 'app: x',
+      memory: {},
+      history: [],
+    });
 
     expect(plan).toEqual(PLAN);
     expect(requests[0]?.tier).toBe('smart');

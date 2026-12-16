@@ -1,13 +1,15 @@
 import type { UiSnapshot } from '@baqueano/protocol';
 
-import type { Decision, DeviceAction, Plan } from '../domain/types';
-import type {
-  AgentEffect,
-  AgentEvent,
-  AgentState,
-  EngineConfig,
-  RunContext,
-  Transition,
+import type { Decision, DeviceAction, Plan, StepRecord } from '../domain/types';
+import { nodeLabel } from '../text/label';
+import {
+  type AgentEffect,
+  type AgentEvent,
+  type AgentState,
+  type EngineConfig,
+  MAX_HISTORY,
+  type RunContext,
+  type Transition,
 } from './types';
 
 type ActiveState = Extract<AgentState, RunContext>;
@@ -22,8 +24,26 @@ const go = (state: AgentState, ...effects: AgentEffect[]): Transition => ({ stat
 const fail = (reason: string): Transition => stay({ phase: 'failed', reason });
 
 function contextOf(state: RunContext): RunContext {
-  const { goal, plan, subGoalIndex, steps, replans, memory, pauseRequested } = state;
-  return { goal, plan, subGoalIndex, steps, replans, memory, pauseRequested };
+  const { goal, plan, subGoalIndex, steps, replans, memory, pauseRequested, history } = state;
+  return { goal, plan, subGoalIndex, steps, replans, memory, pauseRequested, history };
+}
+
+/** Appends what happened with `decision` (decided on `snapshot`), keeping the latest steps. */
+function record(
+  ctx: RunContext,
+  decision: Decision,
+  snapshot: UiSnapshot,
+  result: StepRecord['result'],
+  detail?: string,
+): RunContext {
+  const entry: StepRecord = { thought: decision.thought, action: decision.action, result };
+  const { action } = decision;
+  const index = 'target' in action ? action.target?.index : undefined;
+  const node = snapshot.nodes.find((n) => n.index === index);
+  const label = node ? nodeLabel(node, snapshot) : '';
+  if (label) entry.target = label;
+  if (detail !== undefined) entry.detail = detail;
+  return { ...ctx, history: [...ctx.history, entry].slice(-MAX_HISTORY) };
 }
 
 /**
@@ -38,22 +58,49 @@ export function createStep(config: EngineConfig) {
     if (!subGoal) return fail(`No sub-goal at index ${ctx.subGoalIndex}`);
     return go(
       { phase: 'deciding', snapshot, ...ctx },
-      { type: 'RequestDecision', goal: ctx.goal, subGoal, snapshot, memory: ctx.memory },
+      {
+        type: 'RequestDecision',
+        goal: ctx.goal,
+        subGoal,
+        snapshot,
+        memory: ctx.memory,
+        history: ctx.history,
+      },
     );
   };
 
-  const startPlan = (plan: Plan, ctx: Omit<RunContext, 'plan' | 'subGoalIndex'>): Transition => {
+  /** A new plan was made looking at `snapshot`, so its first decision is taken on that screen. */
+  const startPlan = (
+    plan: Plan,
+    ctx: Omit<RunContext, 'plan' | 'subGoalIndex'>,
+    snapshot: UiSnapshot,
+  ): Transition => {
     if (plan.subGoals.length === 0) return stay({ phase: 'done', summary: 'Nothing to do' });
-    return go({ phase: 'observing', ...ctx, plan, subGoalIndex: 0 }, { type: 'CaptureSnapshot' });
+    return requestDecision({ ...ctx, plan, subGoalIndex: 0 }, snapshot);
   };
 
-  const replan = (ctx: RunContext, reason: string): Transition => {
+  const requestReplan = (ctx: RunContext, reason: string, snapshot: UiSnapshot): Transition =>
+    go(
+      { phase: 'replanning', reason, snapshot, ...ctx },
+      {
+        type: 'RequestPlan',
+        goal: ctx.goal,
+        snapshot,
+        replanReason: reason,
+        memory: ctx.memory,
+        history: ctx.history,
+      },
+    );
+
+  /**
+   * Plans again. With a fresh `snapshot` (a verification just captured it) it plans right away;
+   * without one (the action failed, or the owner took time to reject it) it looks again first.
+   */
+  const replan = (ctx: RunContext, reason: string, snapshot?: UiSnapshot): Transition => {
     const replans = ctx.replans + 1;
     if (replans > policy.maxReplansPerSubGoal) return fail(`Replan budget exceeded: ${reason}`);
-    return go(
-      { phase: 'replanning', reason, ...ctx, replans },
-      { type: 'RequestPlan', goal: ctx.goal, replanReason: reason, memory: ctx.memory },
-    );
+    if (snapshot) return requestReplan({ ...ctx, replans }, reason, snapshot);
+    return go({ phase: 'replanning', reason, ...ctx, replans }, { type: 'CaptureSnapshot' });
   };
 
   /** Runs a device action now, or holds it if the user asked to pause. */
@@ -70,12 +117,13 @@ export function createStep(config: EngineConfig) {
 
     switch (action.kind) {
       case 'completeSubGoal': {
+        const done = record(next, decision, snapshot, 'ok');
         const subGoalIndex = ctx.subGoalIndex + 1;
         if (subGoalIndex >= ctx.plan.subGoals.length) {
           return stay({ phase: 'done', summary: action.summary });
         }
         return go(
-          { phase: 'observing', ...next, subGoalIndex, replans: 0 },
+          { phase: 'observing', ...done, subGoalIndex, replans: 0 },
           { type: 'CaptureSnapshot' },
         );
       }
@@ -83,7 +131,10 @@ export function createStep(config: EngineConfig) {
         return fail(action.reason);
       case 'remember':
         return requestDecision(
-          { ...next, memory: { ...ctx.memory, [action.key]: action.value } },
+          {
+            ...record(next, decision, snapshot, 'ok'),
+            memory: { ...ctx.memory, [action.key]: action.value },
+          },
           snapshot,
         );
       default: {
@@ -128,19 +179,23 @@ export function createStep(config: EngineConfig) {
     switch (state.phase) {
       case 'idle':
         return event.type === 'GoalSubmitted'
-          ? go({ phase: 'planning', goal: event.goal }, { type: 'RequestPlan', goal: event.goal })
+          ? go({ phase: 'planning', goal: event.goal }, { type: 'CaptureSnapshot' })
           : stay(state);
 
-      case 'planning':
-        return event.type === 'PlanReady'
-          ? startPlan(event.plan, {
-              goal: state.goal,
-              steps: 0,
-              replans: 0,
-              memory: {},
-              pauseRequested: false,
-            })
-          : stay(state);
+      case 'planning': {
+        if (event.type === 'SnapshotCaptured' && !state.snapshot) {
+          const { snapshot } = event;
+          return go(
+            { phase: 'planning', goal: state.goal, snapshot },
+            { type: 'RequestPlan', goal: state.goal, snapshot, memory: {}, history: [] },
+          );
+        }
+        if (event.type === 'PlanReady' && state.snapshot) {
+          const fresh = { goal: state.goal, steps: 0, replans: 0, memory: {}, history: [] };
+          return startPlan(event.plan, { ...fresh, pauseRequested: false }, state.snapshot);
+        }
+        return stay(state);
+      }
 
       case 'observing':
         return event.type === 'SnapshotCaptured'
@@ -157,15 +212,20 @@ export function createStep(config: EngineConfig) {
         if (event.type === 'Confirmed') {
           return act(ctx, state.snapshot, state.decision, state.decision.action as DeviceAction);
         }
-        if (event.type === 'Rejected')
-          return replan(ctx, `User rejected: ${state.decision.thought}`);
+        if (event.type === 'Rejected') {
+          const rejected = record(ctx, state.decision, state.snapshot, 'rejected');
+          return replan(rejected, `User rejected: ${state.decision.thought}`);
+        }
         return stay(state);
       }
 
       case 'acting': {
         if (event.type !== 'ActionDispatched') return stay(state);
         const ctx = contextOf(state);
-        if (!event.ok) return replan(ctx, `Action failed: ${event.error}`);
+        if (!event.ok) {
+          const failed = record(ctx, state.decision, state.snapshot, 'failed', event.error);
+          return replan(failed, `Action failed: ${event.error}`);
+        }
         return go(
           { phase: 'verifying', before: state.snapshot, decision: state.decision, ...ctx },
           { type: 'CaptureSnapshot' },
@@ -186,15 +246,25 @@ export function createStep(config: EngineConfig) {
           );
         }
         if (event.type === 'Verified' && state.after) {
-          return event.met ? requestDecision(ctx, state.after) : replan(ctx, event.reason);
+          if (event.met)
+            return requestDecision(record(ctx, state.decision, state.before, 'ok'), state.after);
+          const unverified = record(ctx, state.decision, state.before, 'unverified', event.reason);
+          return replan(unverified, event.reason, state.after);
         }
         return stay(state);
       }
 
       case 'replanning': {
-        if (event.type !== 'PlanReady') return stay(state);
-        const { goal, steps, replans, memory, pauseRequested } = state;
-        return startPlan(event.plan, { goal, steps, replans, memory, pauseRequested });
+        if (event.type === 'SnapshotCaptured' && !state.snapshot) {
+          return requestReplan(contextOf(state), state.reason, event.snapshot);
+        }
+        if (event.type !== 'PlanReady' || !state.snapshot) return stay(state);
+        const { goal, steps, replans, memory, pauseRequested, history } = state;
+        return startPlan(
+          event.plan,
+          { goal, steps, replans, memory, pauseRequested, history },
+          state.snapshot,
+        );
       }
 
       default:

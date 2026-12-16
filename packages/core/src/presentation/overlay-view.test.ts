@@ -14,6 +14,7 @@ const ctx = (over: Partial<RunContext> = {}): RunContext => ({
   replans: 0,
   memory: {},
   pauseRequested: false,
+  history: [],
   ...over,
 });
 const screen = snapshot('com.android.settings', []);
