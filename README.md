@@ -1,11 +1,17 @@
 # Baqueano
 
-Autonomous Android agent that operates third-party apps through the accessibility tree.
-Give it a high-level goal by text or voice ("find the 3 cheapest wireless headphones with free
-shipping on Mercado Libre and save them to a Keep note") and it plans, acts, and verifies each step
-on its own, showing its reasoning in a floating overlay with an always-visible kill switch.
+Voice-driven accessibility assistant for Android. Baqueano operates the whole phone for people
+who cannot use it with their fingers, cannot type, or cannot see the screen. They invoke it with
+Android's accessibility shortcut, say what they need ("send Juan a WhatsApp saying I'm running
+late", "what's on the screen?", "call my daughter"), and Baqueano does it the way a person would:
+it reads the screen through the accessibility tree, acts, and verifies each step, while it speaks
+what it understood, what it is doing and what it found. Anything irreversible (sending, calling,
+deleting, changing a setting) is confirmed out loud first. Banking, wallet and password apps are
+never operated.
 
-> Status: **Phase 0 — foundations.** Nothing runnable yet.
+> Status: **in development.** The agent loop, the LLM reasoner, on-device perception and actuation,
+> the safety guard and the proxy work end to end on a real phone. Voice input/output, spoken
+> confirmation and TalkBack support are next.
 
 ## Architecture at a glance
 
