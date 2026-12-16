@@ -34,6 +34,8 @@ export interface AppDeps {
   clock: Clock;
   config: ProxyConfig;
   models: ModelProvider;
+  /** Operational log for failures. Receives error metadata only, never prompts or outputs. */
+  log?: (event: string, details: Record<string, unknown>) => void;
 }
 
 type Env = { Variables: { device: Device } };
@@ -94,7 +96,20 @@ function classify(error: unknown): ProxyErrorCode {
   return NoObjectGeneratedError.isInstance(error) ? 'invalid_model_output' : 'upstream_error';
 }
 
-export function createApp({ store, clock, config, models }: AppDeps) {
+/** Error class and HTTP status are safe to log; provider messages may echo the prompt. */
+function errorMetadata(error: unknown): Record<string, unknown> {
+  if (!(error instanceof Error)) return { name: typeof error };
+  const status = (error as { statusCode?: unknown }).statusCode;
+  return typeof status === 'number'
+    ? { name: error.name, statusCode: status }
+    : { name: error.name };
+}
+
+const consoleLog = (event: string, details: Record<string, unknown>) => {
+  console.error(`[proxy] ${event}`, details);
+};
+
+export function createApp({ store, clock, config, models, log = consoleLog }: AppDeps) {
   const app = new Hono<Env>();
 
   app.use(
@@ -186,7 +201,9 @@ export function createApp({ store, clock, config, models }: AppDeps) {
       if (NoObjectGeneratedError.isInstance(error) && error.usage) {
         await charge(c, toUsage(error.usage).totalTokens);
       }
-      return fail(c, 502, classify(error));
+      const code = classify(error);
+      if (code === 'upstream_error') log('generate_failed', errorMetadata(error));
+      return fail(c, 502, code);
     }
   });
 
@@ -208,7 +225,9 @@ export function createApp({ store, clock, config, models }: AppDeps) {
         await charge(c, usage.totalTokens);
         await sse.writeSSE({ event: 'result', data: JSON.stringify({ output, usage }) });
       } catch (error) {
-        const body: ErrorResponse = { error: classify(streamError ?? error) };
+        const failure = streamError ?? error;
+        const body: ErrorResponse = { error: classify(failure) };
+        if (body.error === 'upstream_error') log('generate_stream_failed', errorMetadata(failure));
         await sse.writeSSE({ event: 'error', data: JSON.stringify(body) });
       }
     });
@@ -224,7 +243,8 @@ export function createApp({ store, clock, config, models }: AppDeps) {
       const tokens = result.usage.tokens;
       await charge(c, tokens);
       return c.json({ embeddings: result.embeddings, usage: { tokens } });
-    } catch {
+    } catch (error) {
+      log('embed_failed', errorMetadata(error));
       return fail(c, 502, 'upstream_error');
     }
   });

@@ -71,14 +71,16 @@ async function setup(options: SetupOptions = {}) {
       warnings: [],
     }),
   });
+  const logs: [string, Record<string, unknown>][] = [];
   const app = createApp({
+    log: (event, details) => logs.push([event, details]),
     store,
     clock,
     config: loadConfig({ DAILY_TOKEN_LIMIT: '1000', REQUESTS_PER_MINUTE: '5', ...options.env }),
     models: { language: () => model, embedding: () => embedder },
   });
   await createInvitation(store, { code: 'BAQ-GOOD', maxUses: 5 });
-  return { app, clock, store, model, embedder };
+  return { app, clock, store, model, embedder, logs };
 }
 
 type App = Awaited<ReturnType<typeof setup>>['app'];
@@ -242,10 +244,14 @@ describe('POST /v1/generate', () => {
         throw new Error('provider exploded with secret details');
       },
     });
-    const { app } = await setup({ model: failing });
+    const { app, logs } = await setup({ model: failing });
     const token = await redeem(app);
     const res = await post(app, '/v1/generate', generateBody, token);
     expect([res.status, await res.json()]).toEqual([502, { error: 'upstream_error' }]);
+
+    // Operators still see what failed, but never the provider message or the prompt.
+    expect(logs).toEqual([['generate_failed', { name: 'Error' }]]);
+    expect(JSON.stringify(logs)).not.toContain('secret details');
   });
 
   it('refuses work once the daily quota is spent', async () => {
@@ -321,13 +327,14 @@ describe('POST /v1/generate', () => {
         throw new Error('provider exploded');
       },
     });
-    const { app } = await setup({ model: failing });
+    const { app, logs } = await setup({ model: failing });
     const token = await redeem(app);
     const text = await (
       await post(app, '/v1/generate', { ...generateBody, stream: true }, token)
     ).text();
     expect(text).toContain(`event: error\ndata: ${JSON.stringify({ error: 'upstream_error' })}`);
     expect(text).not.toContain('provider exploded');
+    expect(logs.map(([event]) => event)).toEqual(['generate_stream_failed']);
   });
 });
 
@@ -357,13 +364,14 @@ describe('POST /v1/embed', () => {
   });
 
   it('reports upstream failures', async () => {
-    const { app, embedder } = await setup();
+    const { app, embedder, logs } = await setup();
     embedder.doEmbed = async () => {
-      throw new Error('down');
+      throw Object.assign(new Error('down'), { statusCode: 503 });
     };
     const token = await redeem(app);
     const res = await post(app, '/v1/embed', { values: ['hola'] }, token);
     expect([res.status, await res.json()]).toEqual([502, { error: 'upstream_error' }]);
+    expect(logs).toEqual([['embed_failed', { name: 'Error', statusCode: 503 }]]);
   });
 
   it('refuses work once the daily quota is spent', async () => {

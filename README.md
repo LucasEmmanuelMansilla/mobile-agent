@@ -37,6 +37,19 @@ pnpm --filter @baqueano/mobile android   # build + install the dev client
 pnpm --filter @baqueano/mobile start     # Metro
 ```
 
+**Proxy.** Vercel project `baqueano-proxy` (root directory `apps/proxy`, Hono preset). The build
+bundles `src/index.ts` with esbuild so workspace packages are inlined; storage is Upstash Redis
+from the Vercel Marketplace and models go through the AI Gateway with the deployment's OIDC
+token. Tiers are overridable per environment (`MODEL_FAST`, `MODEL_SMART`, `MODEL_VISION`,
+`MODEL_EMBED`; limits: `DAILY_TOKEN_LIMIT`, `REQUESTS_PER_MINUTE`, `MAX_OUTPUT_TOKENS`,
+`DEVICE_TOKEN_TTL_DAYS`).
+
+```sh
+vercel env pull                                        # once, at the repo root
+pnpm --filter @baqueano/proxy invite --uses 1 --count 3  # print new invitation codes
+vercel deploy --prod                                   # from the repo root
+```
+
 **Windows notes.** Set `ANDROID_HOME` and install SDK CMake ≥ 3.31
 (`sdkmanager "cmake;3.31.6"`): the default 3.22.1 ships a ninja that fails on paths longer than
 260 characters. The `with-windows-cmake` config plugin points `cmake.dir` at it automatically.

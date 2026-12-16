@@ -5,3 +5,7 @@ packages:
 # React Native native builds (CMake/ninja) loop forever on Windows when sources
 # are reached through pnpm's isolated-layout junctions. A flat node_modules fixes it.
 nodeLinker: hoisted
+
+# esbuild (via tsx) ships its binary in per-platform packages; its postinstall is not needed.
+allowBuilds:
+  esbuild: false

@@ -14,13 +14,17 @@ export interface ProxyConfig {
 
 type Env = Record<string, string | undefined>;
 
-/** Defaults picked from the AI Gateway catalog (Dec 2026); override per deployment via env. */
+/**
+ * Defaults are models available on the AI Gateway free tier (Dec 2026), with structured output
+ * and, for `vision`, image input. Point a tier at a stronger model per deployment via env
+ * (e.g. MODEL_SMART=anthropic/claude-sonnet-5.5) once the team has paid Gateway credit.
+ */
 const DEFAULT_TIERS: Record<LanguageTier, string> = {
-  fast: 'anthropic/claude-haiku-5.5',
-  smart: 'anthropic/claude-sonnet-5.5',
-  vision: 'google/gemini-3.8-flash',
+  fast: 'openai/gpt-5.4-nano',
+  smart: 'openai/gpt-4.1-mini',
+  vision: 'openai/gpt-4.1-mini',
 };
-const DEFAULT_EMBED_MODEL = 'google/gemini-embedding-2';
+const DEFAULT_EMBED_MODEL = 'google/text-multilingual-embedding-002';
 
 function positiveInt(env: Env, name: string, fallback: number): number {
   const raw = env[name];
