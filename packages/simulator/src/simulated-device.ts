@@ -79,7 +79,12 @@ export class SimulatedDevice implements PerceptionPort, ActuationPort {
       const screen = this.screen(this.current);
       const node = screen.nodes.find((n) => n.index === action.target.index);
       if (!node) return { ok: false, error: `Node [${action.target.index}] is not on screen` };
-      targetLabel = nodeLabel(node, screen).toLowerCase();
+      // A label-less switch toggles its row's setting, as on Android: it answers to the row's label.
+      const parent =
+        node.parent === undefined ? undefined : screen.nodes.find((n) => n.index === node.parent);
+      const own = nodeLabel(node, screen);
+      const label = own || (node.flags.checkable && parent ? nodeLabel(parent, screen) : '');
+      targetLabel = label.toLowerCase();
     }
     if (fault?.type === 'noEffect') return { ok: true };
 

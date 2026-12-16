@@ -67,6 +67,21 @@ describe('SimulatedDevice', () => {
     expect(await device.snapshot()).toEqual(displayDark);
   });
 
+  it('a tap on a label-less switch counts as a tap on its row (as on Android)', async () => {
+    const row = snapshot('com.android.settings', [
+      { index: 1, role: 'LinearLayout', flags: { clickable: true } },
+      { index: 2, parent: 1, role: 'TextView', text: 'Dark theme' },
+      { index: 3, parent: 1, role: 'Switch', flags: { clickable: true, checkable: true } },
+    ]);
+    const device = new SimulatedDevice({
+      start: 'row',
+      screens: { row, on: displayDark },
+      transitions: [{ from: 'row', on: { kind: 'tap', label: 'Dark theme' }, to: 'on' }],
+    });
+    await device.perform({ kind: 'tap', target: { index: 3 } });
+    expect(device.currentScreen).toBe('on');
+  });
+
   it('a tap on an element without a transition succeeds but changes nothing (inert element)', async () => {
     const device = newDevice();
     await device.perform({ kind: 'launchApp', packageName: 'com.android.settings' });
