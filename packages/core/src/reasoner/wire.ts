@@ -12,6 +12,7 @@ import type { AgentAction, Decision, Expectation, Plan } from '../domain/types';
 
 const MAX_SUB_GOALS = 8;
 const MAX_THOUGHT = 120;
+const MAX_SCREEN = 60;
 const MIN_WAIT_MS = 100;
 const MAX_WAIT_MS = 10_000;
 
@@ -33,6 +34,11 @@ const actionKinds = [
 ] as const;
 
 const decisionOutput = z.strictObject({
+  /**
+   * Where the agent is, deduced before acting. First on purpose: models emit properties in
+   * schema order, so it orients itself before choosing an action.
+   */
+  screen: z.string(),
   /** One short sentence in Rioplatense Spanish, shown in the overlay. */
   thought: z.string(),
   action: z.strictObject({
@@ -144,9 +150,9 @@ function toExpectation(raw: z.infer<typeof decisionOutput>['expectation']): Expe
   return expectation;
 }
 
-function shorten(text: string): string {
+function shorten(text: string, max: number): string {
   const trimmed = text.trim();
-  return trimmed.length > MAX_THOUGHT ? `${trimmed.slice(0, MAX_THOUGHT - 1)}…` : trimmed;
+  return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
 }
 
 export function toDecision(raw: unknown): Result<Decision, string> {
@@ -154,13 +160,12 @@ export function toDecision(raw: unknown): Result<Decision, string> {
   if (!parsed.success) return { ok: false, error: describeIssues(parsed.error) };
   const action = toAction(parsed.data.action);
   if (!action.ok) return action;
-  return {
-    ok: true,
-    value: {
-      thought: shorten(parsed.data.thought),
-      action: action.value,
-      expectation: toExpectation(parsed.data.expectation),
-      irreversible: parsed.data.irreversible,
-    },
+  const decision: Decision = {
+    thought: shorten(parsed.data.thought, MAX_THOUGHT),
+    action: action.value,
+    expectation: toExpectation(parsed.data.expectation),
+    irreversible: parsed.data.irreversible,
   };
+  const screen = shorten(parsed.data.screen, MAX_SCREEN);
+  return { ok: true, value: screen ? { screen, ...decision } : decision };
 }

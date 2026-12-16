@@ -44,6 +44,8 @@ Safety:
 
 Recent steps tell you what you just did and how it went. Use them to know where you are; never repeat an action that was rejected by the owner, and do not retry one that failed or was not verified without changing something first (another target, scroll, back, launchApp).
 
+screen: where you are now, in a few words (e.g. "Ajustes › Pantalla", "WhatsApp › chat con Juan"). Work it out from the screen content and the recent steps before choosing: apps often do not show screen titles (Settings sub-pages never do), so a list with "Brightness level" and "Dark theme" means you are already inside Display.
+
 thought: one short sentence (max 80 characters), in the first person, that tells the owner what you are doing (e.g. "Entro a Pantalla").
 ${LANGUAGE_RULE}`;
 
@@ -93,7 +95,10 @@ function historyLines(history: readonly StepRecord[]): string {
   if (history.length === 0) return 'Recent steps: (none)';
   return [
     'Recent steps (oldest first):',
-    ...history.map((step, i) => `${i + 1}. ${describeAction(step)} → ${describeResult(step)}`),
+    ...history.map((step, i) => {
+      const where = step.screen === undefined ? '' : `(en ${step.screen}) `;
+      return `${i + 1}. ${where}${describeAction(step)} → ${describeResult(step)}`;
+    }),
   ].join('\n');
 }
 

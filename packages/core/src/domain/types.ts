@@ -33,6 +33,8 @@ export type Expectation = {
 
 /** One step decided by the LLM. */
 export type Decision = {
+  /** Where the model believes it is ("Ajustes › Pantalla"), stated before choosing. */
+  screen?: string;
   /** Short reasoning, shown in the overlay. */
   thought: string;
   action: AgentAction;
@@ -55,6 +57,8 @@ export type Plan = { subGoals: SubGoal[] };
  */
 export type StepRecord = {
   thought: string;
+  /** Where the model said it was when it took the step. */
+  screen?: string;
   action: AgentAction;
   target?: string;
   result: 'ok' | 'unverified' | 'failed' | 'rejected';

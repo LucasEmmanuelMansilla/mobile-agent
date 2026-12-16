@@ -19,6 +19,7 @@ const HISTORY: StepRecord[] = [
   },
   {
     thought: 'Entro a Display',
+    screen: 'Ajustes',
     action: { kind: 'tap', target: { index: 26 } },
     target: 'Display',
     result: 'ok',
@@ -138,7 +139,7 @@ describe('decisionPrompt: recent steps', () => {
       [
         'Recent steps (oldest first):',
         '1. launchApp com.android.settings → ok',
-        '2. tap "Display" → ok',
+        '2. (en Ajustes) tap "Display" → ok',
         '3. tap "Dark theme" → not verified (TextNotFound: "Display")',
         '4. type "Search" text "brillo" → failed (node gone)',
         '5. tap "Use Dark theme" → rejected by the owner',
@@ -152,6 +153,8 @@ describe('decisionPrompt: recent steps', () => {
     const { system } = decisionPrompt(request);
     expect(system).toMatch(/recent steps/i);
     expect(system).toMatch(/never repeat .*rejected/i);
+    // Apps often hide screen titles (Settings sub-pages never expose them).
+    expect(system).toMatch(/screen: where you are/i);
     expect(system).toMatch(/failed/);
   });
 

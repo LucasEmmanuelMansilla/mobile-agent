@@ -37,6 +37,7 @@ function record(
   detail?: string,
 ): RunContext {
   const entry: StepRecord = { thought: decision.thought, action: decision.action, result };
+  if (decision.screen !== undefined) entry.screen = decision.screen;
   const { action } = decision;
   const index = 'target' in action ? action.target?.index : undefined;
   const node = snapshot.nodes.find((n) => n.index === index);

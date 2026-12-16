@@ -22,6 +22,7 @@ const NO_EXPECTATION = {
 
 function raw(action: Record<string, unknown>, extra: Record<string, unknown> = {}) {
   return {
+    screen: 'Ajustes › menú principal',
     thought: 'Entro a Pantalla',
     action: { ...NO_ACTION_FIELDS, ...action },
     expectation: { ...NO_EXPECTATION, screenChanges: true },
@@ -31,6 +32,10 @@ function raw(action: Record<string, unknown>, extra: Record<string, unknown> = {
 }
 
 describe('JSON schemas sent to the model', () => {
+  it('asks for the current screen before anything else, so the model orients itself first', () => {
+    expect(Object.keys(decisionJsonSchema.properties as object)[0]).toBe('screen');
+  });
+
   it('are strict objects whose every property is required (portable structured output)', () => {
     for (const schema of [planJsonSchema, decisionJsonSchema]) {
       expect(schema.type).toBe('object');
@@ -80,6 +85,7 @@ describe('toDecision', () => {
     expect(toDecision(raw({ kind: 'tap', target: 26 }))).toEqual({
       ok: true,
       value: {
+        screen: 'Ajustes › menú principal',
         thought: 'Entro a Pantalla',
         action: { kind: 'tap', target: { index: 26 } },
         expectation: { screenChanges: true },
@@ -152,6 +158,13 @@ describe('toDecision', () => {
     const long = toDecision(raw({ kind: 'wait', ms: 600_000 }));
     expect(short.ok && short.value.action).toEqual({ kind: 'wait', ms: 100 });
     expect(long.ok && long.value.action).toEqual({ kind: 'wait', ms: 10_000 });
+  });
+
+  it('omits a blank screen and keeps a long one short', () => {
+    const blank = toDecision(raw({ kind: 'back' }, { screen: '  ' }));
+    expect(blank.ok && 'screen' in blank.value).toBe(false);
+    const long = toDecision(raw({ kind: 'back' }, { screen: 'x'.repeat(200) }));
+    expect(long.ok && long.value.screen?.length).toBe(60);
   });
 
   it('keeps the overlay thought short', () => {

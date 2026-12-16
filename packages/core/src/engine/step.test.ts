@@ -177,6 +177,19 @@ describe('engine step: happy path', () => {
     });
   });
 
+  it('records where the model said it was when it took the step', () => {
+    const located = { ...tap, screen: 'Ajustes' };
+    const verifying: AgentState = {
+      phase: 'verifying',
+      before: screenA,
+      after: screenB,
+      decision: located,
+      ...ctx({ steps: 1 }),
+    };
+    const { state } = step(verifying, { type: 'Verified', met: true });
+    expect('history' in state && state.history[0]?.screen).toBe('Ajustes');
+  });
+
   it('keeps only the most recent steps', () => {
     const old = Array.from({ length: 8 }, (_, i) => ({
       thought: `paso ${i}`,

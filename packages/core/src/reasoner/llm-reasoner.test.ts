@@ -19,6 +19,7 @@ function fakeLlm(...answers: (unknown | Error)[]) {
 
 const PLAN = { subGoals: [{ description: 'Abrir Ajustes', doneWhen: 'Se ve Ajustes' }] };
 const DECISION = {
+  screen: 'Ajustes',
   thought: 'Toco Pantalla',
   action: {
     kind: 'tap',
