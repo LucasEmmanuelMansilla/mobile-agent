@@ -1,2 +1,25 @@
 export type { Result } from './result';
 export { type UiNode, type UiSnapshot, parseUiSnapshot, uiSnapshotJsonSchema } from './ui-snapshot';
+export {
+  type EmbedRequest,
+  type EmbedResponse,
+  type ErrorResponse,
+  type GenerateRequest,
+  type GenerateResponse,
+  type GenerateStreamEvent,
+  type LanguageTier,
+  type ProxyErrorCode,
+  type ProxyMessage,
+  type QuotaResponse,
+  type RedeemRequest,
+  type RedeemResponse,
+  type TokenUsage,
+  embedRequestSchema,
+  generateRequestSchema,
+  languageTiers,
+  MAX_EMBED_CHARS,
+  MAX_EMBED_VALUES,
+  MAX_MESSAGES,
+  MAX_TEXT_CHARS,
+  redeemRequestSchema,
+} from './proxy-api';

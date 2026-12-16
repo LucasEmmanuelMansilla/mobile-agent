@@ -15,6 +15,10 @@ on its own, showing its reasoning in a floating overlay with an always-visible k
 - **`apps/mobile`**: Expo (CNG + dev client) app with a local Kotlin module (`agent-os`):
   AccessibilityService for perception/actuation, Compose overlay, notification listener.
 - **`apps/proxy`**: thin LLM gateway (Hono + AI SDK + Vercel AI Gateway), invite-based access.
+  Prompts are built on the device; the proxy maps logical tiers (`fast`, `smart`, `vision`,
+  embeddings) to models, enforces per-device rate limits and daily token quotas, and never
+  persists prompt content. API v1 (contract in `packages/protocol`):
+  `POST /v1/auth/redeem`, `POST /v1/generate` (JSON or SSE), `POST /v1/embed`, `GET /v1/quota`.
 
 ## Development
 
