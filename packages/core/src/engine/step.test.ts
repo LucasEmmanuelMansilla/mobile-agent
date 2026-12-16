@@ -301,6 +301,74 @@ describe('engine step: bookkeeping actions', () => {
   });
 });
 
+describe('engine step: respecting a "no"', () => {
+  // screenA has [1] "Display"; the owner already rejected tapping it.
+  const rejectedTap: StepRecord = {
+    thought: 'Entro a Display',
+    action: { kind: 'tap', target: { index: 7 } },
+    target: 'Display',
+    result: 'rejected',
+  };
+  const deciding = (history: StepRecord[]): AgentState => ({
+    phase: 'deciding',
+    snapshot: screenA,
+    ...ctx({ history }),
+  });
+
+  it('never asks again for an action the owner rejected: it stops and says why', () => {
+    // Same element even if its index changed between screens.
+    const { state, effects } = step(deciding([rejectedTap]), {
+      type: 'DecisionMade',
+      decision: tap,
+    });
+    expect(state).toEqual({ phase: 'failed', reason: 'Owner said no: Entro a Display' });
+    expect(effects).toEqual([]);
+  });
+
+  it('lets the agent try another way after a "no"', () => {
+    const back = decide({ kind: 'back' });
+    expect(
+      step(deciding([rejectedTap]), { type: 'DecisionMade', decision: back }).state.phase,
+    ).toBe('acting');
+  });
+
+  it('allows the same field with different text (the "no" corrected the text)', () => {
+    const field = snapshot('com.whatsapp', [
+      { index: 4, role: 'EditText', hint: 'Mensaje', flags: { editable: true } },
+    ]);
+    const rejectedText: StepRecord = {
+      thought: 'Escribo',
+      action: { kind: 'type', target: { index: 4 }, text: 'llego tarde' },
+      target: 'Mensaje',
+      result: 'rejected',
+    };
+    const typeAgain = (text: string) => decide({ kind: 'type', target: { index: 4 }, text });
+    const state = (text: string) =>
+      step(
+        { phase: 'deciding', snapshot: field, ...ctx({ history: [rejectedText] }) },
+        { type: 'DecisionMade', decision: typeAgain(text) },
+      ).state.phase;
+    expect(state('llego en 10 minutos')).toBe('acting');
+    expect(state('llego tarde')).toBe('failed');
+  });
+
+  it('matches app launches by package and ignores steps that were not rejected', () => {
+    const open = decide({ kind: 'launchApp', packageName: 'com.whatsapp' });
+    const rejectedOpen: StepRecord = {
+      thought: 'Abro WhatsApp',
+      action: { kind: 'launchApp', packageName: 'com.whatsapp' },
+      result: 'rejected',
+    };
+    expect(
+      step(deciding([rejectedOpen]), { type: 'DecisionMade', decision: open }).state.phase,
+    ).toBe('failed');
+    const okTap = { ...rejectedTap, result: 'ok' as const };
+    expect(step(deciding([okTap]), { type: 'DecisionMade', decision: tap }).state.phase).toBe(
+      'acting',
+    );
+  });
+});
+
 describe('engine step: safety', () => {
   const send = decide(
     { kind: 'tap', target: { index: 9 } },

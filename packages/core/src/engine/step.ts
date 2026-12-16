@@ -2,6 +2,7 @@ import type { UiSnapshot } from '@baqueano/protocol';
 
 import type { Decision, DeviceAction, Plan, StepRecord } from '../domain/types';
 import { nodeLabel } from '../text/label';
+import { normalizeText } from '../text/normalize';
 import {
   type AgentEffect,
   type AgentEvent,
@@ -28,6 +29,41 @@ function contextOf(state: RunContext): RunContext {
   return { goal, plan, subGoalIndex, steps, replans, memory, pauseRequested, history };
 }
 
+/** How the node an action targets is named on `snapshot` ('' when there is none). */
+function targetLabel(action: Decision['action'], snapshot: UiSnapshot): string {
+  const index = 'target' in action ? action.target?.index : undefined;
+  const node = snapshot.nodes.find((n) => n.index === index);
+  if (!node) return '';
+  // An empty field is known by its hint ("Mensaje"), which is how the owner would name it too.
+  return nodeLabel(node, snapshot) || normalizeText(node.hint);
+}
+
+/**
+ * The rejected step `decision` would repeat: same kind on the same element (by label, since
+ * indices change between screens), same app, same text and same direction.
+ */
+function repeatedRejection(
+  history: readonly StepRecord[],
+  decision: Decision,
+  snapshot: UiSnapshot,
+): StepRecord | undefined {
+  const { action } = decision;
+  const label = targetLabel(action, snapshot);
+  return history.find((step) => {
+    const previous = step.action;
+    if (step.result !== 'rejected' || previous.kind !== action.kind) return false;
+    if ((step.target ?? '') !== label) return false;
+    if (previous.kind === 'launchApp' && action.kind === 'launchApp') {
+      return previous.packageName === action.packageName;
+    }
+    if (previous.kind === 'type' && action.kind === 'type') return previous.text === action.text;
+    if (previous.kind === 'scroll' && action.kind === 'scroll') {
+      return previous.direction === action.direction;
+    }
+    return true;
+  });
+}
+
 /** Appends what happened with `decision` (decided on `snapshot`), keeping the latest steps. */
 function record(
   ctx: RunContext,
@@ -38,10 +74,7 @@ function record(
 ): RunContext {
   const entry: StepRecord = { thought: decision.thought, action: decision.action, result };
   if (decision.screen !== undefined) entry.screen = decision.screen;
-  const { action } = decision;
-  const index = 'target' in action ? action.target?.index : undefined;
-  const node = snapshot.nodes.find((n) => n.index === index);
-  const label = node ? nodeLabel(node, snapshot) : '';
+  const label = targetLabel(decision.action, snapshot);
   if (label) entry.target = label;
   if (detail !== undefined) entry.detail = detail;
   return { ...ctx, history: [...ctx.history, entry].slice(-MAX_HISTORY) };
@@ -140,6 +173,9 @@ export function createStep(config: EngineConfig) {
         );
       default: {
         // Every remaining kind is a DeviceAction: the compiler narrows `action` here.
+        // A "no" is final for that action: never ask the owner the same thing twice.
+        const rejected = repeatedRejection(ctx.history, decision, snapshot);
+        if (rejected) return fail(`Owner said no: ${rejected.thought}`);
         if (config.isIrreversible(decision, snapshot)) {
           return go(
             { phase: 'awaitingConfirmation', snapshot, decision, ...next },

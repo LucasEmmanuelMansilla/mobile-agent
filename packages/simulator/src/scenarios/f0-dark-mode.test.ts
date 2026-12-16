@@ -124,6 +124,31 @@ describe('F0 · Activá el modo oscuro', () => {
     expect(phone.actions.map((a) => a.kind)).toEqual(['launchApp', 'tap']);
   });
 
+  it('asks only once: if the model proposes the rejected switch again, it stops and says why', async () => {
+    const phone = newPhone();
+    const reasoner = new ScriptedReasoner({
+      plans: [PLAN, PLAN],
+      decisions: [
+        openSettings,
+        tapLabel('Display', { screenChanges: true, textAppears: 'Brightness level' }),
+        complete('Estoy en Display'),
+        tapLabel('Dark theme', { screenChanges: true }),
+        // After the "no" and the replan, the model insists on the same switch.
+        tapLabel('Dark theme', { screenChanges: true }),
+      ],
+    });
+    const confirmation = new ScriptedConfirmation({ otherwise: false });
+
+    const final = await run(phone, reasoner, confirmation);
+
+    expect(final).toMatchObject({
+      phase: 'failed',
+      reason: expect.stringMatching(/^Owner said no/),
+    });
+    expect(confirmation.asked).toHaveLength(1);
+    expect(phone.currentScreen).toBe('display');
+  });
+
   it('recovers from a tap that does nothing (NoEffect → replan → retry)', async () => {
     const phone = newPhone();
     const reasoner = new ScriptedReasoner({
