@@ -26,6 +26,7 @@ import type { z } from 'zod';
 
 import { type Device, findDevice, redeemInvitation } from './auth/invitations';
 import type { ProxyConfig } from './config';
+import { errorMetadata } from './errors';
 import { consumeRateLimit, dailyQuota, recordUsage } from './limits/limits';
 import type { Clock, KeyValueStore, ModelProvider } from './ports';
 
@@ -94,15 +95,6 @@ function toModelMessages(messages: GenerateRequest['messages']): ModelMessage[] 
 
 function classify(error: unknown): ProxyErrorCode {
   return NoObjectGeneratedError.isInstance(error) ? 'invalid_model_output' : 'upstream_error';
-}
-
-/** Error class and HTTP status are safe to log; provider messages may echo the prompt. */
-function errorMetadata(error: unknown): Record<string, unknown> {
-  if (!(error instanceof Error)) return { name: typeof error };
-  const status = (error as { statusCode?: unknown }).statusCode;
-  return typeof status === 'number'
-    ? { name: error.name, statusCode: status }
-    : { name: error.name };
 }
 
 const consoleLog = (event: string, details: Record<string, unknown>) => {
