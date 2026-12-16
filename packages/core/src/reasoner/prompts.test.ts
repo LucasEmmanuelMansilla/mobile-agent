@@ -87,6 +87,11 @@ describe('planPrompt: where the plan starts', () => {
     const { user } = planPrompt({ ...BASE_PLAN, history: HISTORY });
     expect(user).toContain('3. tap "Dark theme" → not verified (TextNotFound: "Display")');
   });
+
+  it('never plans again an action the owner rejected', () => {
+    const { system } = planPrompt(BASE_PLAN);
+    expect(system).toMatch(/never plan .*rejected/i);
+  });
 });
 
 describe('decisionPrompt', () => {
@@ -122,6 +127,25 @@ describe('decisionPrompt', () => {
     expect(system).toMatch(/Rioplatense Spanish/);
     expect(system).toMatch(/first person/i);
   });
+
+  it('reminds the model it can open any app without an icon on screen', () => {
+    // Evals: the model gave up on the launcher because "there is no Settings icon".
+    expect(decisionPrompt(request).system).toMatch(/launchApp.*no icon/i);
+  });
+
+  it('asks for expectation texts copied from the screen, in its language', () => {
+    // Evals: the model expected "Ajustes" on an English Settings screen and failed verification.
+    const { system } = decisionPrompt(request);
+    expect(system).toMatch(/textAppears.*exactly as .*screen/i);
+    expect(system).toMatch(/language of the screen/i);
+  });
+
+  it('respects a rejection: never propose it again, and fail if the goal needs it', () => {
+    // Evals: after a "no" the model kept proposing the same switch until the budget ran out.
+    const { system } = decisionPrompt(request);
+    expect(system).toMatch(/rejected by the owner.*never propose it again/i);
+    expect(system).toMatch(/fail.*because the owner said no/i);
+  });
 });
 
 describe('decisionPrompt: recent steps', () => {
@@ -152,7 +176,7 @@ describe('decisionPrompt: recent steps', () => {
   it('tells the model to learn from them instead of looping', () => {
     const { system } = decisionPrompt(request);
     expect(system).toMatch(/recent steps/i);
-    expect(system).toMatch(/never repeat .*rejected/i);
+    expect(system).toMatch(/do not retry .*failed or was not verified/i);
     // Apps often hide screen titles (Settings sub-pages never expose them).
     expect(system).toMatch(/screen: where you are/i);
     expect(system).toMatch(/failed/);
