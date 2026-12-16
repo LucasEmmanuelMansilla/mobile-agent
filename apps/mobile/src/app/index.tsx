@@ -8,6 +8,7 @@ import {
 } from '../../modules/agent-os';
 import { CaptureTool } from '../dev/capture-tool';
 import { F0NavigationTool } from '../dev/f0-navigation-tool';
+import { LlmAgentTool } from '../dev/llm-agent-tool';
 
 // Colors are hard-coded until packages/design-tokens exists.
 const COLORS = {
@@ -61,6 +62,7 @@ export default function Home() {
       )}
       {__DEV__ && status === 'connected' && (
         <>
+          <LlmAgentTool />
           <F0NavigationTool />
           <CaptureTool />
         </>

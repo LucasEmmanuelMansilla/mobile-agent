@@ -20,3 +20,13 @@ export {
   screenFingerprint,
   verify,
 } from './verify/verifier';
+export { LlmReasoner, type LlmReasonerOptions } from './reasoner/llm-reasoner';
+export { decisionPrompt, planPrompt, type Prompt } from './reasoner/prompts';
+export {
+  type ClientErrorCode,
+  type HttpFetch,
+  ProxyClient,
+  type ProxyClientOptions,
+  ProxyError,
+} from './reasoner/proxy-client';
+export { decisionJsonSchema, planJsonSchema, toDecision, toPlan } from './reasoner/wire';

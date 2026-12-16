@@ -1,4 +1,4 @@
-import type { UiSnapshot } from '@baqueano/protocol';
+import type { LanguageTier, ProxyMessage, UiSnapshot } from '@baqueano/protocol';
 
 import type { Decision, DeviceAction, Plan, SubGoal, WorkingMemory } from '../domain/types';
 
@@ -31,6 +31,22 @@ export type DecisionRequest = {
 export interface ReasonerPort {
   plan(request: PlanRequest): Promise<Plan>;
   decide(request: DecisionRequest): Promise<Decision>;
+}
+
+export type LlmRequest = {
+  tier: LanguageTier;
+  system: string;
+  messages: ProxyMessage[];
+  /** JSON Schema of the structured output (an object). */
+  schema: Record<string, unknown> & { type: 'object' };
+};
+
+/**
+ * Structured generation by a language model. Returns the raw output, which the reasoner
+ * validates. Adapter: ProxyClient (HTTP to the Baqueano proxy); tests use fakes.
+ */
+export interface LlmPort {
+  generate(request: LlmRequest): Promise<unknown>;
 }
 
 /** Asks the human before irreversible actions. Adapter: overlay confirmation sheet. */

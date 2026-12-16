@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+
+import { decisionJsonSchema, planJsonSchema, toDecision, toPlan } from './wire';
+
+const NO_ACTION_FIELDS = {
+  target: null,
+  text: null,
+  submit: null,
+  direction: null,
+  packageName: null,
+  ms: null,
+  key: null,
+  value: null,
+  note: null,
+};
+const NO_EXPECTATION = {
+  inApp: null,
+  screenChanges: null,
+  textAppears: null,
+  textDisappears: null,
+};
+
+function raw(action: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  return {
+    thought: 'Entro a Pantalla',
+    action: { ...NO_ACTION_FIELDS, ...action },
+    expectation: { ...NO_EXPECTATION, screenChanges: true },
+    irreversible: false,
+    ...extra,
+  };
+}
+
+describe('JSON schemas sent to the model', () => {
+  it('are strict objects whose every property is required (portable structured output)', () => {
+    for (const schema of [planJsonSchema, decisionJsonSchema]) {
+      expect(schema.type).toBe('object');
+      const visit = (node: unknown): void => {
+        if (typeof node !== 'object' || node === null) return;
+        const obj = node as Record<string, unknown>;
+        if (obj.type === 'object') {
+          expect(obj.additionalProperties).toBe(false);
+          expect([...(obj.required as string[])].sort()).toEqual(
+            Object.keys(obj.properties as object).sort(),
+          );
+        }
+        Object.values(obj).forEach(visit);
+      };
+      visit(schema);
+    }
+  });
+});
+
+describe('toPlan', () => {
+  it('maps sub-goals', () => {
+    const result = toPlan({
+      subGoals: [{ description: 'Abrir Ajustes', doneWhen: 'Se ve la lista de Ajustes' }],
+    });
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        subGoals: [{ description: 'Abrir Ajustes', doneWhen: 'Se ve la lista de Ajustes' }],
+      },
+    });
+  });
+
+  it('rejects empty plans and malformed output', () => {
+    expect(toPlan({ subGoals: [] }).ok).toBe(false);
+    expect(toPlan({ steps: [] }).ok).toBe(false);
+    expect(toPlan('nope').ok).toBe(false);
+  });
+
+  it('rejects plans that are too long', () => {
+    const subGoal = { description: 'x', doneWhen: 'y' };
+    expect(toPlan({ subGoals: Array.from({ length: 9 }, () => subGoal) }).ok).toBe(false);
+  });
+});
+
+describe('toDecision', () => {
+  it('maps a tap with its expectation, dropping null fields', () => {
+    expect(toDecision(raw({ kind: 'tap', target: 26 }))).toEqual({
+      ok: true,
+      value: {
+        thought: 'Entro a Pantalla',
+        action: { kind: 'tap', target: { index: 26 } },
+        expectation: { screenChanges: true },
+        irreversible: false,
+      },
+    });
+  });
+
+  it.each([
+    [
+      { kind: 'type', target: 3, text: 'hola', submit: true },
+      { kind: 'type', target: { index: 3 }, text: 'hola', submit: true },
+    ],
+    [
+      { kind: 'type', target: 3, text: 'hola' },
+      { kind: 'type', target: { index: 3 }, text: 'hola' },
+    ],
+    [
+      { kind: 'scroll', direction: 'down' },
+      { kind: 'scroll', direction: 'down' },
+    ],
+    [
+      { kind: 'scroll', direction: 'up', target: 5 },
+      { kind: 'scroll', direction: 'up', target: { index: 5 } },
+    ],
+    [{ kind: 'back' }, { kind: 'back' }],
+    [{ kind: 'home' }, { kind: 'home' }],
+    [
+      { kind: 'launchApp', packageName: 'com.android.settings' },
+      { kind: 'launchApp', packageName: 'com.android.settings' },
+    ],
+    [
+      { kind: 'wait', ms: 1500 },
+      { kind: 'wait', ms: 1500 },
+    ],
+    [
+      { kind: 'remember', key: 'precio', value: '$ 10.000' },
+      { kind: 'remember', key: 'precio', value: '$ 10.000' },
+    ],
+    [
+      { kind: 'completeSubGoal', note: 'Estoy en Pantalla' },
+      { kind: 'completeSubGoal', summary: 'Estoy en Pantalla' },
+    ],
+    [
+      { kind: 'fail', note: 'No encuentro la opción' },
+      { kind: 'fail', reason: 'No encuentro la opción' },
+    ],
+  ])('maps %o', (action, expected) => {
+    const result = toDecision(raw(action));
+    expect(result.ok && result.value.action).toEqual(expected);
+  });
+
+  it.each([
+    [{ kind: 'tap' }, /target/],
+    [{ kind: 'type', target: 1 }, /text/],
+    [{ kind: 'scroll' }, /direction/],
+    [{ kind: 'launchApp' }, /packageName/],
+    [{ kind: 'wait' }, /ms/],
+    [{ kind: 'remember', key: 'k' }, /value/],
+    [{ kind: 'completeSubGoal' }, /note/],
+    [{ kind: 'fail', note: '' }, /note/],
+  ])('rejects %o when a required field is missing', (action, message) => {
+    const result = toDecision(raw(action));
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.error).toMatch(message);
+  });
+
+  it('clamps waits to a sane range', () => {
+    const short = toDecision(raw({ kind: 'wait', ms: 1 }));
+    const long = toDecision(raw({ kind: 'wait', ms: 600_000 }));
+    expect(short.ok && short.value.action).toEqual({ kind: 'wait', ms: 100 });
+    expect(long.ok && long.value.action).toEqual({ kind: 'wait', ms: 10_000 });
+  });
+
+  it('keeps the overlay thought short', () => {
+    const result = toDecision(raw({ kind: 'back' }, { thought: 'x'.repeat(500) }));
+    expect(result.ok && result.value.thought.length).toBe(120);
+  });
+
+  it('rejects output that does not match the schema', () => {
+    expect(toDecision({ thought: 'x' }).ok).toBe(false);
+    expect(toDecision(raw({ kind: 'teleport' })).ok).toBe(false);
+  });
+});

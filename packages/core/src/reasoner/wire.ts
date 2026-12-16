@@ -1,0 +1,166 @@
+import type { Result } from '@baqueano/protocol';
+import { z } from 'zod';
+
+import type { AgentAction, Decision, Expectation, Plan } from '../domain/types';
+
+/**
+ * What the model must return, in a deliberately portable shape: every property is required and
+ * optional values are `null`, with no unions or length limits. That is the subset every
+ * provider's strict structured-output mode accepts. The mapping below turns it into domain types
+ * and enforces what the schema cannot express (fields required per action kind).
+ */
+
+const MAX_SUB_GOALS = 8;
+const MAX_THOUGHT = 120;
+const MIN_WAIT_MS = 100;
+const MAX_WAIT_MS = 10_000;
+
+const planOutput = z.strictObject({
+  subGoals: z.array(z.strictObject({ description: z.string(), doneWhen: z.string() })),
+});
+
+const actionKinds = [
+  'tap',
+  'type',
+  'scroll',
+  'back',
+  'home',
+  'launchApp',
+  'wait',
+  'remember',
+  'completeSubGoal',
+  'fail',
+] as const;
+
+const decisionOutput = z.strictObject({
+  /** One short sentence in Rioplatense Spanish, shown in the overlay. */
+  thought: z.string(),
+  action: z.strictObject({
+    kind: z.enum(actionKinds),
+    /** `[n]` index of the node to act on. */
+    target: z.number().int().nullable(),
+    text: z.string().nullable(),
+    /** For `type`: press enter/search after typing. */
+    submit: z.boolean().nullable(),
+    direction: z.enum(['up', 'down', 'left', 'right']).nullable(),
+    packageName: z.string().nullable(),
+    ms: z.number().int().nullable(),
+    key: z.string().nullable(),
+    value: z.string().nullable(),
+    /** Summary for `completeSubGoal`, reason for `fail`. */
+    note: z.string().nullable(),
+  }),
+  expectation: z.strictObject({
+    inApp: z.string().nullable(),
+    screenChanges: z.boolean().nullable(),
+    textAppears: z.string().nullable(),
+    textDisappears: z.string().nullable(),
+  }),
+  irreversible: z.boolean(),
+});
+
+type JsonSchemaObject = Record<string, unknown> & { type: 'object' };
+
+const toJsonSchema = (schema: z.ZodType) =>
+  z.toJSONSchema(schema, { target: 'draft-7' }) as JsonSchemaObject;
+
+export const planJsonSchema = toJsonSchema(planOutput);
+export const decisionJsonSchema = toJsonSchema(decisionOutput);
+
+function describeIssues(error: z.ZodError): string {
+  return error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
+}
+
+export function toPlan(raw: unknown): Result<Plan, string> {
+  const parsed = planOutput.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: describeIssues(parsed.error) };
+  const { subGoals } = parsed.data;
+  if (subGoals.length === 0) return { ok: false, error: 'subGoals: the plan is empty' };
+  if (subGoals.length > MAX_SUB_GOALS) {
+    return { ok: false, error: `subGoals: at most ${MAX_SUB_GOALS} sub-goals` };
+  }
+  return { ok: true, value: { subGoals } };
+}
+
+type RawAction = z.infer<typeof decisionOutput>['action'];
+
+function missing(kind: string, field: string): Result<AgentAction, string> {
+  return { ok: false, error: `action.${field} is required for ${kind}` };
+}
+
+function toAction(a: RawAction): Result<AgentAction, string> {
+  const ok = (action: AgentAction): Result<AgentAction, string> => ({ ok: true, value: action });
+  const filled = (s: string | null): s is string => s !== null && s.trim() !== '';
+
+  switch (a.kind) {
+    case 'tap':
+      return a.target === null
+        ? missing(a.kind, 'target')
+        : ok({ kind: 'tap', target: { index: a.target } });
+    case 'type': {
+      if (a.target === null) return missing(a.kind, 'target');
+      if (a.text === null) return missing(a.kind, 'text');
+      const action: AgentAction = { kind: 'type', target: { index: a.target }, text: a.text };
+      return ok(a.submit === null ? action : { ...action, submit: a.submit });
+    }
+    case 'scroll':
+      if (a.direction === null) return missing(a.kind, 'direction');
+      return ok(
+        a.target === null
+          ? { kind: 'scroll', direction: a.direction }
+          : { kind: 'scroll', direction: a.direction, target: { index: a.target } },
+      );
+    case 'back':
+    case 'home':
+      return ok({ kind: a.kind });
+    case 'launchApp':
+      return filled(a.packageName)
+        ? ok({ kind: 'launchApp', packageName: a.packageName })
+        : missing(a.kind, 'packageName');
+    case 'wait':
+      return a.ms === null
+        ? missing(a.kind, 'ms')
+        : ok({ kind: 'wait', ms: Math.min(MAX_WAIT_MS, Math.max(MIN_WAIT_MS, a.ms)) });
+    case 'remember':
+      if (!filled(a.key)) return missing(a.kind, 'key');
+      return a.value === null
+        ? missing(a.kind, 'value')
+        : ok({ kind: 'remember', key: a.key, value: a.value });
+    case 'completeSubGoal':
+      return filled(a.note)
+        ? ok({ kind: 'completeSubGoal', summary: a.note })
+        : missing(a.kind, 'note');
+    case 'fail':
+      return filled(a.note) ? ok({ kind: 'fail', reason: a.note }) : missing(a.kind, 'note');
+  }
+}
+
+function toExpectation(raw: z.infer<typeof decisionOutput>['expectation']): Expectation {
+  const expectation: Expectation = {};
+  if (raw.inApp !== null) expectation.inApp = raw.inApp;
+  if (raw.screenChanges !== null) expectation.screenChanges = raw.screenChanges;
+  if (raw.textAppears !== null) expectation.textAppears = raw.textAppears;
+  if (raw.textDisappears !== null) expectation.textDisappears = raw.textDisappears;
+  return expectation;
+}
+
+function shorten(text: string): string {
+  const trimmed = text.trim();
+  return trimmed.length > MAX_THOUGHT ? `${trimmed.slice(0, MAX_THOUGHT - 1)}…` : trimmed;
+}
+
+export function toDecision(raw: unknown): Result<Decision, string> {
+  const parsed = decisionOutput.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: describeIssues(parsed.error) };
+  const action = toAction(parsed.data.action);
+  if (!action.ok) return action;
+  return {
+    ok: true,
+    value: {
+      thought: shorten(parsed.data.thought),
+      action: action.value,
+      expectation: toExpectation(parsed.data.expectation),
+      irreversible: parsed.data.irreversible,
+    },
+  };
+}
