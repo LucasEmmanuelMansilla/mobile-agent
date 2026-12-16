@@ -100,7 +100,10 @@ const base = (over: Partial<Decision> & Pick<Decision, 'action'>): Decision => (
 const tapLabel =
   (label: string, expectation: Expectation, onDecide?: () => void): ScriptedDecision =>
   (request: DecisionRequest) => {
-    const line = request.context.split('\n').find((l) => /^\[\d+\]/.test(l) && l.includes(label));
+    // Like the model is told to: target the row, not the scrollable list that contains it.
+    const line = request.context
+      .split('\n')
+      .find((l) => /^\[\d+\]/.test(l) && l.includes(label) && !l.includes('scrollable'));
     const index = Number(line?.match(/^\[(\d+)\]/)?.[1]);
     if (!index) throw new Error(`"${label}" not in context:\n${request.context}`);
     onDecide?.();
@@ -118,12 +121,17 @@ const openSettings = base({
 });
 const complete = (summary: string) => base({ action: { kind: 'completeSubGoal', summary } });
 
-function run(phone: SimulatedDevice, reasoner: ScriptedReasoner) {
+/** The owner approves by default: turning Dark theme on is the goal, so they would say yes. */
+function run(
+  phone: SimulatedDevice,
+  reasoner: ScriptedReasoner,
+  confirmation = new ScriptedConfirmation({ otherwise: true }),
+) {
   const runtime = new AgentRuntime({
     perception: phone,
     actuation: phone,
     reasoner,
-    confirmation: new ScriptedConfirmation({ otherwise: false }),
+    confirmation,
     clock: new ManualClock(),
   });
   return runtime.run(GOAL);
@@ -143,15 +151,37 @@ describe('F0 · Activá el modo oscuro', () => {
       ],
     });
 
-    const final = await run(phone, reasoner);
+    const confirmation = new ScriptedConfirmation({ otherwise: true });
+    const final = await run(phone, reasoner, confirmation);
 
     expect(final).toEqual({ phase: 'done', summary: 'Modo oscuro activado' });
+    // Flipping a system setting always goes through the owner, whatever the model declared.
+    expect(confirmation.asked.map((q) => q.reasons)).toEqual([['toggles "Dark theme" (off → on)']]);
     expect(phone.currentScreen).toBe('displayDark');
     expect(phone.actions.map((a) => a.kind)).toEqual(['launchApp', 'tap', 'tap']);
     expect(reasoner.decisionRequests).toHaveLength(5);
     expect(reasoner.decisionRequests[1]?.context).toContain(
       '"Display · Dark theme, font size, brightness" (clickable)',
     );
+  });
+
+  it('leaves Dark theme alone when the owner rejects the change', async () => {
+    const phone = newPhone();
+    const reasoner = new ScriptedReasoner({
+      plans: [PLAN],
+      decisions: [
+        openSettings,
+        tapLabel('Display', { screenChanges: true, textAppears: 'Brightness level' }),
+        complete('Estoy en Display'),
+        tapLabel('Dark theme', { screenChanges: true }),
+      ],
+    });
+
+    const final = await run(phone, reasoner, new ScriptedConfirmation({ otherwise: false }));
+
+    expect(final.phase).not.toBe('done');
+    expect(phone.currentScreen).toBe('display');
+    expect(phone.actions.map((a) => a.kind)).toEqual(['launchApp', 'tap']);
   });
 
   it('recovers from a tap that does nothing (NoEffect → replan → retry)', async () => {

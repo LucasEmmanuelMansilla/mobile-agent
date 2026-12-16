@@ -189,3 +189,69 @@ describe('assessDecision: context', () => {
     expect(assessDecision(decide(action), snap)).toEqual({ irreversible: false, reasons: [] });
   });
 });
+
+describe('assessDecision: state changes (toggles and sliders)', () => {
+  // The "Use Dark theme" row on Settings: a clickable container whose switch is not clickable.
+  const darkTheme = (checked: boolean) =>
+    snapshot('com.android.settings', [
+      { index: 1, role: 'LinearLayout', flags: { clickable: true } },
+      { index: 2, parent: 1, role: 'TextView', text: 'Use Dark theme' },
+      { index: 3, parent: 1, role: 'Switch', flags: { checkable: true, checked } },
+      button(4, 'Schedule'),
+    ]);
+
+  it('asks before tapping a row that toggles its switch', () => {
+    expect(assessDecision(tapOn(1), darkTheme(true))).toEqual({
+      irreversible: true,
+      reasons: ['toggles "Use Dark theme" (on → off)'],
+    });
+    expect(assessDecision(tapOn(1), darkTheme(false)).reasons).toEqual([
+      'toggles "Use Dark theme" (off → on)',
+    ]);
+  });
+
+  it('asks before tapping the switch itself', () => {
+    const snap = snapshot('com.whatsapp', [
+      {
+        index: 1,
+        role: 'Switch',
+        text: 'Notificaciones',
+        flags: { clickable: true, checkable: true },
+      },
+    ]);
+    expect(assessDecision(tapOn(1), snap).reasons).toEqual(['toggles "Notificaciones" (off → on)']);
+  });
+
+  it('treats radio buttons and checkboxes as toggles too', () => {
+    const snap = snapshot('com.android.settings', [
+      { index: 1, role: 'RadioButton', text: 'Large', flags: { clickable: true, checkable: true } },
+    ]);
+    expect(isIrreversible(tapOn(1), snap)).toBe(true);
+  });
+
+  it('does not treat a scrollable list as the row of its only switch', () => {
+    const snap = snapshot('com.android.settings', [
+      { index: 1, role: 'RecyclerView', flags: { scrollable: true, clickable: true } },
+      { index: 2, parent: 1, role: 'Switch', flags: { checkable: true } },
+    ]);
+    expect(isIrreversible(tapOn(1), snap)).toBe(false);
+  });
+
+  it('lets the agent open rows that only navigate', () => {
+    expect(isIrreversible(tapOn(4), darkTheme(true))).toBe(false);
+  });
+
+  it('asks before moving a slider, by tap or by scroll', () => {
+    const snap = snapshot('com.android.settings', [
+      { index: 1, role: 'SeekBar', desc: 'Brightness level', flags: { scrollable: true } },
+      { index: 2, role: 'RecyclerView', flags: { scrollable: true } },
+    ]);
+    expect(assessDecision(tapOn(1), snap).reasons).toEqual([
+      'adjusts the slider "Brightness level"',
+    ]);
+    const slide = decide({ kind: 'scroll', direction: 'right', target: { index: 1 } });
+    expect(isIrreversible(slide, snap)).toBe(true);
+    const list = decide({ kind: 'scroll', direction: 'down', target: { index: 2 } });
+    expect(isIrreversible(list, snap)).toBe(false);
+  });
+});

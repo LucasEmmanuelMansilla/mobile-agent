@@ -1,4 +1,4 @@
-import type { UiSnapshot } from '@baqueano/protocol';
+import type { UiNode, UiSnapshot } from '@baqueano/protocol';
 
 import type { Decision } from '../domain/types';
 import { nodeLabel } from '../text/label';
@@ -71,6 +71,30 @@ const MESSAGING_PACKAGES = new Set([
   'com.instagram.android',
 ]);
 
+const SLIDER_ROLE = /seekbar|slider/i;
+
+/**
+ * The checkable node a tap would flip: the target itself, or the single checkable descendant
+ * of a clickable row (Android settings rows wrap a non-clickable Switch).
+ */
+function toggledBy(target: UiNode, snapshot: UiSnapshot): UiNode | undefined {
+  if (target.flags.checkable) return target;
+  // A scrollable list is not a settings row, even if it holds a single switch.
+  if (target.flags.scrollable) return undefined;
+  const found: UiNode[] = [];
+  const visit = (node: UiNode) => {
+    for (const child of snapshot.nodes) {
+      if (child.parent !== node.index) continue;
+      if (child.flags.checkable) found.push(child);
+      visit(child);
+    }
+  };
+  visit(target);
+  return found.length === 1 ? found[0] : undefined;
+}
+
+const onOff = (checked: boolean) => (checked ? 'on' : 'off');
+
 const fold = (text: string) =>
   text
     .normalize('NFD')
@@ -101,6 +125,22 @@ export function assessDecision(
 
   if (action.kind === 'launchApp' && isSensitive(action.packageName)) {
     reasons.push(`opens a sensitive app: ${action.packageName}`);
+  }
+
+  // Taps and scrolls that change a value (toggles, sliders) in any app, settings included.
+  const targetIndex =
+    action.kind === 'tap' || action.kind === 'scroll' ? action.target?.index : undefined;
+  const stateTarget = snapshot.nodes.find((n) => n.index === targetIndex);
+  if (stateTarget && SLIDER_ROLE.test(stateTarget.role)) {
+    reasons.push(`adjusts the slider "${nodeLabel(stateTarget, snapshot)}"`);
+  } else if (stateTarget && action.kind === 'tap') {
+    const toggle = toggledBy(stateTarget, snapshot);
+    if (toggle) {
+      const { checked } = toggle.flags;
+      reasons.push(
+        `toggles "${nodeLabel(stateTarget, snapshot)}" (${onOff(checked)} → ${onOff(!checked)})`,
+      );
+    }
   }
 
   if (action.kind === 'tap' || action.kind === 'type') {

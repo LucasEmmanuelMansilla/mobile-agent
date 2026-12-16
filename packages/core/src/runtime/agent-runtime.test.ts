@@ -243,6 +243,8 @@ describe('AgentRuntime', () => {
       'planning',
       'observing',
       'deciding',
+      // Flipping a switch always asks the owner first (safety guard).
+      'awaitingConfirmation',
       'acting',
       'verifying',
       'verifying',
