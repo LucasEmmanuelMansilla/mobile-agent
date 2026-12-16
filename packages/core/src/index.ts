@@ -30,3 +30,4 @@ export {
   ProxyError,
 } from './reasoner/proxy-client';
 export { decisionJsonSchema, planJsonSchema, toDecision, toPlan } from './reasoner/wire';
+export { type NarrationLevel, narrate, narrationFor } from './presentation/narration';

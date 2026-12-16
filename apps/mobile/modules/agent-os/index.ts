@@ -23,6 +23,9 @@ declare class AgentOsNativeModule extends NativeModule<AgentOsEvents> {
   overlayShow(): void;
   overlayHide(): void;
   overlayUpdate(view: OverlayView): void;
+  /** Says `text` in Rioplatense Spanish; `interrupt` cuts whatever is being said first. */
+  speak(text: string, interrupt: boolean): void;
+  stopSpeaking(): void;
 }
 
 /** Device actions the native layer executes; `wait` is handled by the JS clock. */
@@ -79,4 +82,9 @@ export const overlay = {
   update: (view: OverlayView) => AgentOs.overlayUpdate(view),
   /** The user pressed STOP in the overlay (the native hard stop is already engaged). */
   onStop: (listener: () => void) => AgentOs.addListener('onStopPressed', listener),
+};
+
+export const voice = {
+  speak: (text: string, interrupt: boolean) => AgentOs.speak(text, interrupt),
+  stop: () => AgentOs.stopSpeaking(),
 };

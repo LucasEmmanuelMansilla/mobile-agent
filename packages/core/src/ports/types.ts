@@ -65,6 +65,24 @@ export interface LlmPort {
   generate(request: LlmRequest): Promise<unknown>;
 }
 
+/** Something said out loud to the owner. */
+export type Utterance = {
+  text: string;
+  /** high: results, errors and questions; normal: running commentary. */
+  priority: 'high' | 'normal';
+  /** Cut whatever is being said first (e.g. after STOP). */
+  interrupt: boolean;
+};
+
+/**
+ * The agent's voice. Fire-and-forget: the agent never waits for speech to finish.
+ * Adapter: native TextToSpeech (es-AR); tests use fakes.
+ */
+export interface SpeechPort {
+  speak(utterance: Utterance): void;
+  stop(): void;
+}
+
 /** Asks the human before irreversible actions. Adapter: overlay confirmation sheet. */
 export interface ConfirmationPort {
   confirm(decision: Decision, reasons: string[]): Promise<boolean>;

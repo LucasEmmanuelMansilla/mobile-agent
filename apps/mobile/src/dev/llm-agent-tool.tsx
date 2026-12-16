@@ -1,10 +1,11 @@
-import { AgentRuntime, type AgentState, ProxyError } from '@baqueano/core';
+import { AgentRuntime, type AgentState, narrate, ProxyError } from '@baqueano/core';
 import type { QuotaResponse } from '@baqueano/protocol';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { engageHardStop, releaseHardStop } from '../../modules/agent-os';
 import { nativeActuation, nativeClock, nativePerception } from '../agent/native-ports';
+import { nativeSpeech } from '../agent/native-speech';
 import { bindOverlayStop, overlayTransitions } from '../agent/overlay-bridge';
 import { deviceToken, llmReasoner, proxyClient, signIn } from '../agent/proxy';
 
@@ -91,6 +92,7 @@ export function LlmAgentTool() {
     setRunning(true);
     releaseHardStop();
     const mirror = overlayTransitions();
+    const speak = narrate(nativeSpeech, 'normal');
     const agent = new AgentRuntime(
       {
         perception: nativePerception,
@@ -108,6 +110,7 @@ export function LlmAgentTool() {
         settleMs: 1200,
         onTransition: (state: AgentState) => {
           mirror(state);
+          speak(state);
           const line = describe(state);
           if (line) log(line);
         },
@@ -123,6 +126,7 @@ export function LlmAgentTool() {
 
   const stop = () => {
     engageHardStop();
+    nativeSpeech.stop();
     runtime.current?.kill();
   };
 

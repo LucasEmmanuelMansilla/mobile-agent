@@ -85,7 +85,11 @@ class AgentOsModule : Module() {
     // Overlay: bubble with status + STOP, and the highlight on the node about to be touched.
     Events("onStopPressed")
     OnCreate { AgentAccessibilityService.onStopPressed = { sendEvent("onStopPressed", emptyMap<String, Any>()) } }
-    OnDestroy { AgentAccessibilityService.onStopPressed = null }
+    OnDestroy {
+      AgentAccessibilityService.onStopPressed = null
+      speech?.shutdown()
+      speech = null
+    }
 
     Function("overlayShow") { AgentAccessibilityService.instance?.showOverlay() }
     Function("overlayHide") { AgentAccessibilityService.instance?.hideOverlay() }
@@ -102,6 +106,13 @@ class AgentOsModule : Module() {
       )
     }
 
+    // Voice: TextToSpeech in Rioplatense Spanish (created on first use, lives with the module).
+    Function("speak") { text: String, interrupt: Boolean ->
+      val voice = speech ?: Speech(context).also { speech = it }
+      voice.speak(text, interrupt)
+    }
+    Function("stopSpeaking") { speech?.stop() }
+
     // Kill switch: refuses every native action until released (new run).
     Function("engageHardStop") { AgentAccessibilityService.hardStop.engage() }
     Function("releaseHardStop") { AgentAccessibilityService.hardStop.release() }
@@ -113,4 +124,5 @@ class AgentOsModule : Module() {
   }
 
   private val mainHandler = Handler(Looper.getMainLooper())
+  private var speech: Speech? = null
 }
