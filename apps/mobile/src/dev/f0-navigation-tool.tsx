@@ -11,6 +11,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { engageHardStop, releaseHardStop } from '../../modules/agent-os';
 import { nativeActuation, nativeClock, nativePerception } from '../agent/native-ports';
+import { bindOverlayStop, overlayTransitions } from '../agent/overlay-bridge';
 
 const SETTINGS = 'com.android.settings';
 
@@ -95,6 +96,7 @@ export function F0NavigationTool() {
     setLines([]);
     setRunning(true);
     releaseHardStop();
+    const mirror = overlayTransitions();
     const agent = new AgentRuntime(
       {
         perception: nativePerception,
@@ -104,8 +106,10 @@ export function F0NavigationTool() {
         clock: nativeClock,
       },
       {
-        settleMs: 700,
+        // Slow enough to watch the overlay (and to reach STOP) during the demo.
+        settleMs: 1500,
         onTransition: (state: AgentState) => {
+          mirror(state);
           const detail =
             'reason' in state
               ? `: ${state.reason}`
@@ -117,7 +121,9 @@ export function F0NavigationTool() {
       },
     );
     runtime.current = agent;
+    const unbindStop = bindOverlayStop(agent);
     await agent.run('Navegá a Ajustes > Display y volvé');
+    unbindStop();
     setRunning(false);
   };
 

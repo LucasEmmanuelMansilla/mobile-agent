@@ -1,8 +1,10 @@
-import type { ActionResult, DeviceAction } from '@baqueano/core';
+import type { ActionResult, DeviceAction, OverlayView } from '@baqueano/core';
 import { type UiSnapshot, parseUiSnapshot } from '@baqueano/protocol';
 import { NativeModule, requireNativeModule } from 'expo';
 
-declare class AgentOsNativeModule extends NativeModule {
+type AgentOsEvents = { onStopPressed: () => void };
+
+declare class AgentOsNativeModule extends NativeModule<AgentOsEvents> {
   /** The user enabled Baqueano's accessibility service in system settings. */
   isAccessibilityServiceEnabled(): boolean;
   /** The system has the service bound and running in this process. */
@@ -18,6 +20,9 @@ declare class AgentOsNativeModule extends NativeModule {
   /** Kill switch: the native layer refuses every action until released. */
   engageHardStop(): void;
   releaseHardStop(): void;
+  overlayShow(): void;
+  overlayHide(): void;
+  overlayUpdate(view: OverlayView): void;
 }
 
 /** Device actions the native layer executes; `wait` is handled by the JS clock. */
@@ -67,3 +72,11 @@ export function engageHardStop(): void {
 export function releaseHardStop(): void {
   AgentOs.releaseHardStop();
 }
+
+export const overlay = {
+  show: () => AgentOs.overlayShow(),
+  hide: () => AgentOs.overlayHide(),
+  update: (view: OverlayView) => AgentOs.overlayUpdate(view),
+  /** The user pressed STOP in the overlay (the native hard stop is already engaged). */
+  onStop: (listener: () => void) => AgentOs.addListener('onStopPressed', listener),
+};

@@ -8,6 +8,7 @@ import android.provider.Settings
 import dev.baqueano.agentos.core.ActionDecoder
 import dev.baqueano.agentos.core.ComponentKey
 import dev.baqueano.agentos.core.EnabledServices
+import dev.baqueano.agentos.core.OverlayView
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -79,6 +80,26 @@ class AgentOsModule : Module() {
           ),
         )
       }
+    }
+
+    // Overlay: bubble with status + STOP, and the highlight on the node about to be touched.
+    Events("onStopPressed")
+    OnCreate { AgentAccessibilityService.onStopPressed = { sendEvent("onStopPressed", emptyMap<String, Any>()) } }
+    OnDestroy { AgentAccessibilityService.onStopPressed = null }
+
+    Function("overlayShow") { AgentAccessibilityService.instance?.showOverlay() }
+    Function("overlayHide") { AgentAccessibilityService.instance?.hideOverlay() }
+    Function("overlayUpdate") { view: Map<String, Any?> ->
+      AgentAccessibilityService.instance?.updateOverlay(
+        OverlayView(
+          phase = view["phase"] as? String ?: "planning",
+          thought = view["thought"] as? String,
+          detail = view["detail"] as? String,
+          step = (view["step"] as? Number)?.toInt() ?: 0,
+          maxSteps = (view["maxSteps"] as? Number)?.toInt() ?: 0,
+          targetIndex = (view["targetIndex"] as? Number)?.toInt(),
+        ),
+      )
     }
 
     // Kill switch: refuses every native action until released (new run).

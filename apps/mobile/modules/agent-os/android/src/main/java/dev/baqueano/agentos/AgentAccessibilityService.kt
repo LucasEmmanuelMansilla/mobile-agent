@@ -2,12 +2,17 @@ package dev.baqueano.agentos
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import dev.baqueano.agentos.core.Bounds
 import dev.baqueano.agentos.core.BuiltSnapshot
+import dev.baqueano.agentos.core.OverlayView
+import dev.baqueano.agentos.core.ScreenSize
 import dev.baqueano.agentos.core.DeviceCommand
 import dev.baqueano.agentos.core.HardStop
 import dev.baqueano.agentos.core.SnapshotJson
@@ -32,6 +37,16 @@ class AgentAccessibilityService : AccessibilityService() {
     Log.d(TAG, "warm-up ${(SystemClock.elapsedRealtimeNanos() - start) / 1_000_000} ms")
   }
 
+  private val main by lazy { Handler(mainLooper) }
+
+  /** On-screen bubble + highlight; touched only from the main thread. */
+  private val overlay by lazy {
+    OverlayController(this) {
+      hardStop.engage() // refuse native actions right now, even if JS is busy
+      onStopPressed?.invoke()
+    }
+  }
+
   override fun onServiceConnected() {
     super.onServiceConnected()
     perceptionThread = HandlerThread("baqueano-perception").apply { start() }
@@ -40,8 +55,25 @@ class AgentAccessibilityService : AccessibilityService() {
     isConnected = true
   }
 
+  internal fun showOverlay() = main.post { overlay.show() }
+
+  internal fun hideOverlay() = main.post { overlay.hide() }
+
+  /** Updates the bubble and highlights the target node of the last capture, if any. */
+  internal fun updateOverlay(view: OverlayView) = main.post {
+    val node = view.targetIndex?.let { (lastCapture?.sources?.get(it) as? AndroidRawNode)?.info }
+    val bounds = node?.takeIf { it.refresh() }?.let {
+      Rect().also(it::getBoundsInScreen).let { r -> Bounds(r.left, r.top, r.right, r.bottom) }
+    }
+    val metrics = getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
+    overlay.update(view, bounds, ScreenSize(metrics.width(), metrics.height()))
+  }
+
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (!::perception.isInitialized || event == null) return
+    if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName != packageName) {
+      main.post { overlay.clearTarget() }
+    }
     when (event.eventType) {
       AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
       AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
@@ -101,6 +133,7 @@ class AgentAccessibilityService : AccessibilityService() {
   }
 
   private fun disconnect() {
+    main.post { overlay.hide() }
     isConnected = false
     if (instance === this) instance = null
     if (::perceptionThread.isInitialized) perceptionThread.quitSafely()
@@ -117,8 +150,12 @@ class AgentAccessibilityService : AccessibilityService() {
     var isConnected: Boolean = false
       private set
 
-    /** Native kill switch shared by the JS bridge and (later) the overlay STOP button. */
+    /** Native kill switch shared by the JS bridge and the overlay STOP button. */
     val hardStop = HardStop()
+
+    /** Set by the JS bridge to forward overlay STOP presses to the runtime. */
+    @Volatile
+    internal var onStopPressed: (() -> Unit)? = null
 
     /** The bound service, used by the JS bridge; null when disconnected. */
     @Volatile
