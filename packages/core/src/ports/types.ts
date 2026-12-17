@@ -85,7 +85,28 @@ export interface SpeechPort {
 
 /** Asks the human before irreversible actions. Adapter: overlay confirmation sheet. */
 export interface ConfirmationPort {
-  confirm(decision: Decision, reasons: string[]): Promise<boolean>;
+  /** `snapshot` is the screen the decision was taken on (to name the app in the question). */
+  confirm(decision: Decision, reasons: string[], snapshot?: UiSnapshot): Promise<boolean>;
+}
+
+/**
+ * Spoken question and answer. `ask` says the question, waits until it has been said, listens
+ * and resolves with what was heard (null on silence or no match). Rejects when the microphone
+ * is unavailable. `cancel` stops talking and listening; a pending `ask` resolves null.
+ * Adapter: native TextToSpeech + SpeechRecognizer (es-AR).
+ */
+export interface DialogPort {
+  ask(question: string): Promise<string | null>;
+  cancel(): void;
+}
+
+/**
+ * Big on-screen Yes/No sheet for confirmations. `show` resolves when a button is pressed.
+ * Adapter: overlay sheet in the agent-os module.
+ */
+export interface ConfirmSheetPort {
+  show(request: { question: string; app: string; detail?: string }): Promise<boolean>;
+  hide(): void;
 }
 
 /**

@@ -30,7 +30,9 @@ internal class Speech(context: Context) {
     .build()
 
   private val ids = AtomicInteger()
-  private val pending = mutableListOf<Pair<String, Boolean>>()
+  private val pending = mutableListOf<Triple<String, Boolean, (() -> Unit)?>>()
+  /** Callbacks waiting for a given utterance to finish (speakThen). */
+  private val whenDone = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>()
   private var ready = false
   private val tts: TextToSpeech = TextToSpeech(app) { status -> onInit(status) }
 
@@ -45,12 +47,13 @@ internal class Speech(context: Context) {
     chooseVoice()
     tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
       override fun onStart(utteranceId: String?) = Unit
-      override fun onDone(utteranceId: String?) = releaseFocusWhenQuiet()
+      override fun onDone(utteranceId: String?) = finished(utteranceId)
       @Deprecated("Deprecated in Java")
-      override fun onError(utteranceId: String?) = releaseFocusWhenQuiet()
+      override fun onError(utteranceId: String?) = finished(utteranceId)
+      override fun onStop(utteranceId: String?, interrupted: Boolean) = finished(utteranceId)
     })
     val queued = synchronized(pending) { ready = true; pending.toList().also { pending.clear() } }
-    queued.forEach { (text, interrupt) -> speakNow(text, interrupt) }
+    queued.forEach { (text, interrupt, then) -> speakNow(text, interrupt, then) }
   }
 
   /**
@@ -78,20 +81,27 @@ internal class Speech(context: Context) {
   }
 
   /** Says `raw` (cleaned for the voice); `interrupt` cuts whatever is being said first. */
-  fun speak(raw: String, interrupt: Boolean) {
-    val text = SpeechText.clean(raw) ?: return
+  fun speak(raw: String, interrupt: Boolean) = speakThen(raw, interrupt, null)
+
+  /**
+   * Says `raw`, then calls `then` once it has been said (or could not be): a question must be
+   * heard in full before the microphone opens, or the recognizer hears the agent itself.
+   */
+  fun speakThen(raw: String, interrupt: Boolean, then: (() -> Unit)?) {
+    val text = SpeechText.clean(raw) ?: return run { then?.invoke() }
     synchronized(pending) {
       if (!ready) {
         if (interrupt) pending.clear()
-        pending += text to interrupt
+        pending += Triple(text, interrupt, then)
         return
       }
     }
-    speakNow(text, interrupt)
+    speakNow(text, interrupt, then)
   }
 
   fun stop() {
     synchronized(pending) { pending.clear() }
+    whenDone.clear()
     tts.stop()
     audio.abandonAudioFocusRequest(focus)
   }
@@ -101,10 +111,17 @@ internal class Speech(context: Context) {
     tts.shutdown()
   }
 
-  private fun speakNow(text: String, interrupt: Boolean) {
+  private fun speakNow(text: String, interrupt: Boolean, then: (() -> Unit)?) {
     audio.requestAudioFocus(focus)
     val mode = if (interrupt) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-    tts.speak(text, mode, null, "baqueano-${ids.incrementAndGet()}")
+    val id = "baqueano-${ids.incrementAndGet()}"
+    if (then != null) whenDone[id] = then
+    if (tts.speak(text, mode, null, id) != TextToSpeech.SUCCESS) finished(id)
+  }
+
+  private fun finished(utteranceId: String?) {
+    releaseFocusWhenQuiet()
+    utteranceId?.let { whenDone.remove(it) }?.invoke()
   }
 
   private fun releaseFocusWhenQuiet() {

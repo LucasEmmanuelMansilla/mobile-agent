@@ -83,10 +83,18 @@ class AgentOsModule : Module() {
     }
 
     // Overlay: bubble with status + STOP, and the highlight on the node about to be touched.
-    Events("onStopPressed")
-    OnCreate { AgentAccessibilityService.onStopPressed = { sendEvent("onStopPressed", emptyMap<String, Any>()) } }
+    Events("onStopPressed", "onConfirmationAnswer")
+    OnCreate {
+      AgentAccessibilityService.onStopPressed = { sendEvent("onStopPressed", emptyMap<String, Any>()) }
+      AgentAccessibilityService.onConfirmationAnswer = { answer ->
+        sendEvent("onConfirmationAnswer", mapOf("answer" to answer))
+      }
+    }
     OnDestroy {
       AgentAccessibilityService.onStopPressed = null
+      AgentAccessibilityService.onConfirmationAnswer = null
+      dialog?.cancel()
+      dialog = null
       speech?.shutdown()
       speech = null
     }
@@ -107,11 +115,27 @@ class AgentOsModule : Module() {
     }
 
     // Voice: TextToSpeech in Rioplatense Spanish (created on first use, lives with the module).
-    Function("speak") { text: String, interrupt: Boolean ->
-      val voice = speech ?: Speech(context).also { speech = it }
-      voice.speak(text, interrupt)
-    }
+    Function("speak") { text: String, interrupt: Boolean -> voice().speak(text, interrupt) }
     Function("stopSpeaking") { speech?.stop() }
+
+    // Spoken question → what was heard (null on silence); rejects when voice is unavailable.
+    AsyncFunction("ask") { question: String, promise: Promise ->
+      mainHandler.post {
+        val talk = dialog ?: Dialog(context, voice()).also { dialog = it }
+        talk.ask(
+          question,
+          onAnswer = { promise.resolve(it) },
+          onUnavailable = { code -> promise.reject(code, "Voice input is unavailable: $code", null) },
+        )
+      }
+    }
+    Function("cancelAsk") { mainHandler.post { dialog?.cancel() } }
+
+    // Confirmation sheet: the pressed answer arrives as the onConfirmationAnswer event.
+    Function("confirmShow") { question: String, app: String, detail: String? ->
+      AgentAccessibilityService.instance?.showConfirmation(question, app, detail)
+    }
+    Function("confirmHide") { AgentAccessibilityService.instance?.hideConfirmation() }
 
     // Kill switch: refuses every native action until released (new run).
     Function("engageHardStop") { AgentAccessibilityService.hardStop.engage() }
@@ -125,4 +149,7 @@ class AgentOsModule : Module() {
 
   private val mainHandler = Handler(Looper.getMainLooper())
   private var speech: Speech? = null
+  private var dialog: Dialog? = null
+
+  private fun voice(): Speech = speech ?: Speech(context).also { speech = it }
 }

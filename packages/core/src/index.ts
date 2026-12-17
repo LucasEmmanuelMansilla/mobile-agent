@@ -31,3 +31,6 @@ export {
 } from './reasoner/proxy-client';
 export { decisionJsonSchema, planJsonSchema, toDecision, toPlan } from './reasoner/wire';
 export { type NarrationLevel, narrate, narrationFor } from './presentation/narration';
+export { type Answer, interpretAnswer } from './confirmation/answer';
+export { appName, type ConfirmationQuestion, confirmationQuestion } from './confirmation/question';
+export { VoiceConfirmation, type VoiceConfirmationPorts } from './confirmation/voice-confirmation';

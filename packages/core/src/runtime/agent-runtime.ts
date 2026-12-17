@@ -154,7 +154,7 @@ export class AgentRuntime {
         const reasons = snapshot
           ? assessDecision(effect.decision, snapshot, this.options.safety).reasons
           : [];
-        const confirmed = await confirmation.confirm(effect.decision, reasons);
+        const confirmed = await confirmation.confirm(effect.decision, reasons, snapshot);
         return { type: confirmed ? 'Confirmed' : 'Rejected' };
       }
 

@@ -10,7 +10,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,6 +31,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +97,17 @@ internal class OverlayController(
     title = "BaqueanoBubble"
   }
 
+  private var confirmView: ComposeView? = null
+  private var confirmation by mutableStateOf<ConfirmationRequest?>(null)
+
+  /** What the confirmation sheet asks; `onAnswer` receives the pressed button. */
+  data class ConfirmationRequest(
+    val question: String,
+    val app: String,
+    val detail: String?,
+    val onAnswer: (Boolean) -> Unit,
+  )
+
   private var view by mutableStateOf<OverlayView?>(null)
   private var target by mutableStateOf<Bounds?>(null)
   private var stopped by mutableStateOf(false)
@@ -145,7 +163,38 @@ internal class OverlayController(
     target = null
   }
 
+  /**
+   * Near full-screen Yes/No sheet. Touchable (unlike the highlight); our overlay windows are
+   * never perceived, so the agent cannot answer its own question.
+   */
+  fun showConfirmation(request: ConfirmationRequest) {
+    confirmation = request
+    if (confirmView != null) return
+    confirmView = composeView { ConfirmationSheet() }.also {
+      windowManager.addView(
+        it,
+        WindowManager.LayoutParams(
+          WindowManager.LayoutParams.MATCH_PARENT,
+          WindowManager.LayoutParams.MATCH_PARENT,
+          WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+          WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+          PixelFormat.TRANSLUCENT,
+        ).apply {
+          gravity = Gravity.BOTTOM
+          title = "BaqueanoConfirmation"
+        },
+      )
+    }
+  }
+
+  fun hideConfirmation() {
+    confirmView?.let(windowManager::removeView)
+    confirmView = null
+    confirmation = null
+  }
+
   fun hide() {
+    hideConfirmation()
     highlightView?.let(windowManager::removeView)
     bubbleView?.let(windowManager::removeView)
     highlightView = null
@@ -228,6 +277,66 @@ internal class OverlayController(
     }
   }
 
+  @Composable
+  private fun ConfirmationSheet() {
+    val request = confirmation ?: return
+    val answer = { yes: Boolean ->
+      hideConfirmation()
+      request.onAnswer(yes)
+    }
+    Column(
+      verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
+      modifier = Modifier
+        .fillMaxSize()
+        .background(Color(0xE60A0B0D))
+        .padding(horizontal = 20.dp, vertical = 32.dp),
+    ) {
+      BasicText(
+        text = request.app.uppercase(),
+        style = TextStyle(color = Accent, fontFamily = FontFamily.Monospace, fontSize = 14.sp),
+      )
+      BasicText(
+        text = request.question,
+        style = TextStyle(color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold),
+        modifier = Modifier.semantics { heading() },
+      )
+      request.detail?.let { detail ->
+        BasicText(
+          text = detail,
+          style = TextStyle(color = TextPrimary, fontSize = 20.sp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .background(Surface2, RoundedCornerShape(8.dp))
+            .border(1.dp, BorderStrong, RoundedCornerShape(8.dp))
+            .padding(16.dp),
+        )
+      }
+      SheetButton("Sí", "Sí, hacelo", Success, Color(0xFF0A0B0D)) { answer(true) }
+      SheetButton("No", "No, cancelar", Danger, Color.White) { answer(false) }
+    }
+  }
+
+  @Composable
+  private fun SheetButton(label: String, spoken: String, color: Color, textColor: Color, onPress: () -> Unit) {
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(SHEET_BUTTON_HEIGHT)
+        .background(color, RoundedCornerShape(12.dp))
+        .semantics {
+          role = Role.Button
+          contentDescription = spoken
+        }
+        .clickable(onClick = onPress),
+    ) {
+      BasicText(
+        text = label,
+        style = TextStyle(color = textColor, fontSize = 32.sp, fontWeight = FontWeight.Bold),
+      )
+    }
+  }
+
   private fun colorOf(phase: String) = when (phase) {
     "observing", "verifying" -> Info
     "done" -> Success
@@ -240,6 +349,7 @@ internal class OverlayController(
     val BUBBLE_WIDTH = 320.dp
     val BUBBLE_HEIGHT = 56.dp
     val STOP_WIDTH = 76.dp
+    val SHEET_BUTTON_HEIGHT = 96.dp
     const val BUBBLE_MARGIN_PX = 160
   }
 }

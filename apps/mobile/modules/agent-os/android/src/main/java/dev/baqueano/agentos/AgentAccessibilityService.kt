@@ -59,6 +59,15 @@ class AgentAccessibilityService : AccessibilityService() {
 
   internal fun hideOverlay() = main.post { overlay.hide() }
 
+  /** Big Yes/No sheet; the pressed answer goes to [onConfirmationAnswer]. */
+  internal fun showConfirmation(question: String, app: String, detail: String?) = main.post {
+    overlay.showConfirmation(
+      OverlayController.ConfirmationRequest(question, app, detail) { onConfirmationAnswer?.invoke(it) },
+    )
+  }
+
+  internal fun hideConfirmation() = main.post { overlay.hideConfirmation() }
+
   /** Updates the bubble and highlights the target node of the last capture, if any. */
   internal fun updateOverlay(view: OverlayView) = main.post {
     val node = view.targetIndex?.let { (lastCapture?.sources?.get(it) as? AndroidRawNode)?.info }
@@ -156,6 +165,9 @@ class AgentAccessibilityService : AccessibilityService() {
     /** Set by the JS bridge to forward overlay STOP presses to the runtime. */
     @Volatile
     internal var onStopPressed: (() -> Unit)? = null
+
+    /** Set by the JS bridge to forward confirmation sheet presses. */
+    internal var onConfirmationAnswer: ((Boolean) -> Unit)? = null
 
     /** The bound service, used by the JS bridge; null when disconnected. */
     @Volatile

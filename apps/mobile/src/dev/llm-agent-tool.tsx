@@ -5,9 +5,21 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { engageHardStop, releaseHardStop } from '../../modules/agent-os';
 import { nativeActuation, nativeClock, nativePerception } from '../agent/native-ports';
+import {
+  nativeConfirmSheet,
+  nativeDialog,
+  requestMicrophone,
+  voiceConfirmation,
+} from '../agent/native-confirmation';
 import { nativeSpeech } from '../agent/native-speech';
 import { bindOverlayStop, overlayTransitions } from '../agent/overlay-bridge';
 import { deviceToken, llmReasoner, proxyClient, signIn } from '../agent/proxy';
+
+/** STOP also closes a pending question: stop listening and remove the sheet. */
+function nativeConfirmCancel() {
+  nativeDialog.cancel();
+  nativeConfirmSheet.hide();
+}
 
 /** A goal that only navigates: it never changes a setting. */
 const DEFAULT_GOAL = 'Entrá a la sección Display de Ajustes';
@@ -89,6 +101,8 @@ export function LlmAgentTool() {
 
   const start = async () => {
     setLines([]);
+    // While the app is in front: asked mid-run, the dialog would hide under the sheet.
+    if (!(await requestMicrophone())) log('sin micrófono: las confirmaciones van con los botones');
     setRunning(true);
     releaseHardStop();
     const mirror = overlayTransitions();
@@ -99,9 +113,10 @@ export function LlmAgentTool() {
         actuation: nativeActuation,
         reasoner: llmReasoner,
         confirmation: {
-          confirm: async (decision) => {
-            log(`rechazo (sin hoja de confirmación): ${decision.thought}`);
-            return false;
+          confirm: async (decision, reasons, snapshot) => {
+            const yes = await voiceConfirmation.confirm(decision, reasons, snapshot);
+            log(`${yes ? 'confirmado' : 'rechazado'}: ${decision.thought}`);
+            return yes;
           },
         },
         clock: nativeClock,
@@ -127,6 +142,7 @@ export function LlmAgentTool() {
   const stop = () => {
     engageHardStop();
     nativeSpeech.stop();
+    nativeConfirmCancel();
     runtime.current?.kill();
   };
 

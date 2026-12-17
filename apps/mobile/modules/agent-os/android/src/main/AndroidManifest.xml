@@ -1,6 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <!-- launchApp resolves arbitrary launcher apps (Android 11+ package visibility). Sideloaded app. -->
   <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+  <!-- Spoken answers to confirmations (A2) and spoken orders (A3). Requested at runtime. -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <!-- Android 11+ package visibility: SpeechRecognizer needs to see the recognition service. -->
+  <queries>
+    <intent>
+      <action android:name="android.speech.RecognitionService" />
+    </intent>
+  </queries>
   <application>
     <service
       android:name="dev.baqueano.agentos.AgentAccessibilityService"

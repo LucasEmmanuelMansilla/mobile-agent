@@ -143,7 +143,12 @@ describe('AgentRuntime', () => {
     const { device, confirm, ports } = setup([danger, off], [plan], [remove, complete]);
     await new AgentRuntime(ports).run(GOAL);
 
-    expect(confirm).toHaveBeenCalledWith(remove, ['irreversible action: "Eliminar cuenta"']);
+    // The screen goes along so the question can name the app.
+    expect(confirm).toHaveBeenCalledWith(
+      remove,
+      ['irreversible action: "Eliminar cuenta"'],
+      danger,
+    );
     expect(device.performed).toEqual([remove.action]);
   });
 

@@ -2,7 +2,10 @@ import type { ActionResult, DeviceAction, OverlayView } from '@baqueano/core';
 import { type UiSnapshot, parseUiSnapshot } from '@baqueano/protocol';
 import { NativeModule, requireNativeModule } from 'expo';
 
-type AgentOsEvents = { onStopPressed: () => void };
+type AgentOsEvents = {
+  onStopPressed: () => void;
+  onConfirmationAnswer: (event: { answer: boolean }) => void;
+};
 
 declare class AgentOsNativeModule extends NativeModule<AgentOsEvents> {
   /** The user enabled Baqueano's accessibility service in system settings. */
@@ -26,6 +29,12 @@ declare class AgentOsNativeModule extends NativeModule<AgentOsEvents> {
   /** Says `text` in Rioplatense Spanish; `interrupt` cuts whatever is being said first. */
   speak(text: string, interrupt: boolean): void;
   stopSpeaking(): void;
+  /** Says the question, then listens once (es-AR). Null on silence; rejects if voice is unavailable. */
+  ask(question: string): Promise<string | null>;
+  cancelAsk(): void;
+  /** Big Yes/No sheet; the answer arrives as onConfirmationAnswer. */
+  confirmShow(question: string, app: string, detail: string | null): void;
+  confirmHide(): void;
 }
 
 /** Device actions the native layer executes; `wait` is handled by the JS clock. */
@@ -87,4 +96,31 @@ export const overlay = {
 export const voice = {
   speak: (text: string, interrupt: boolean) => AgentOs.speak(text, interrupt),
   stop: () => AgentOs.stopSpeaking(),
+};
+
+export const dialog = {
+  ask: (question: string) => AgentOs.ask(question),
+  cancel: () => AgentOs.cancelAsk(),
+};
+
+let pendingAnswer: { remove: () => void } | undefined;
+
+export const confirmSheet = {
+  /** Shows the sheet; resolves with the pressed button. */
+  show: (request: { question: string; app: string; detail?: string }): Promise<boolean> =>
+    new Promise((resolve) => {
+      pendingAnswer?.remove();
+      const subscription = AgentOs.addListener('onConfirmationAnswer', ({ answer }) => {
+        subscription.remove();
+        pendingAnswer = undefined;
+        resolve(answer);
+      });
+      pendingAnswer = subscription;
+      AgentOs.confirmShow(request.question, request.app, request.detail ?? null);
+    }),
+  hide: () => {
+    pendingAnswer?.remove();
+    pendingAnswer = undefined;
+    AgentOs.confirmHide();
+  },
 };
