@@ -8,10 +8,12 @@
  * EVAL_RUNS (runs per task, default 3), EVAL_TASKS (comma-separated task ids, default: all).
  * Costs real tokens: models are whatever the proxy's tiers point to.
  */
-import { LlmReasoner, ProxyClient } from '@baqueano/core';
+import { LlmReasoner, ProxyClient, ProxyError } from '@baqueano/core';
 
-import { countCalls, type EvalResult, formatTable, summarize } from './metrics';
-import { EVAL_TASKS, runTask } from './tasks';
+import { countCalls, type EvalResult, formatTable, retryOnRateLimit, summarize } from './metrics';
+import { EVAL_TASKS, runTask, type TaskRun } from './tasks';
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const invite = process.env.BAQUEANO_INVITE;
 if (!invite) throw new Error('Set BAQUEANO_INVITE to a single-use invitation code');
@@ -28,7 +30,7 @@ const client = new ProxyClient({
 });
 token = (await client.redeem(invite)).token;
 
-const usedTokens = async () => (await client.quota()).usedTokens;
+const usedTokens = async () => (await retryOnRateLimit(() => client.quota(), sleep)).usedTokens;
 
 const results: EvalResult[] = [];
 for (const task of tasks) {
@@ -36,7 +38,14 @@ for (const task of tasks) {
     const counted = countCalls(client);
     const before = await usedTokens();
     const started = Date.now();
-    const run = await runTask(task, new LlmReasoner(counted.llm));
+    // A run cut by the proxy's rate limit says nothing about the agent: run it again.
+    const run = await retryOnRateLimit(async (): Promise<TaskRun> => {
+      const attempt = await runTask(task, new LlmReasoner(counted.llm));
+      if (attempt.reason?.startsWith('Proxy error: rate_limited')) {
+        throw new ProxyError('rate_limited', 429);
+      }
+      return attempt;
+    }, sleep);
     const ms = Date.now() - started;
     const tokens = (await usedTokens()) - before;
     results.push({

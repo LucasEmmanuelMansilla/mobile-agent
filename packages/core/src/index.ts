@@ -10,6 +10,7 @@ export {
 } from './safety/safety-guard';
 export type * from './ports/types';
 export { type OverlayView, overlayViewOf } from './presentation/overlay-view';
+export { traceLine } from './presentation/trace';
 export { AgentRuntime, type RuntimeOptions, type RuntimePorts } from './runtime/agent-runtime';
 export { nodeLabel } from './text/label';
 export { normalizeText } from './text/normalize';

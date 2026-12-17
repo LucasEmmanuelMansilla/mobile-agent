@@ -37,9 +37,14 @@ const ANY_SCREEN = '*';
  * Implements the perception and actuation ports so full agent runs can be tested in
  * milliseconds without a device, including failures (no effect, errors, surprise dialogs).
  */
+/** Placeholder for the latest typed text in a screen definition. */
+export const TYPED = '{typed}';
+
 export class SimulatedDevice implements PerceptionPort, ActuationPort {
   /** Every action received, in order. */
   readonly actions: DeviceAction[] = [];
+  /** Every text typed, in order. Screens show the latest wherever a node's text is {typed}. */
+  readonly typed: string[] = [];
   private current: string;
   private readonly history: string[] = [];
   private readonly faults: Fault[] = [];
@@ -83,10 +88,15 @@ export class SimulatedDevice implements PerceptionPort, ActuationPort {
       const parent =
         node.parent === undefined ? undefined : screen.nodes.find((n) => n.index === node.parent);
       const own = nodeLabel(node, screen);
-      const label = own || (node.flags.checkable && parent ? nodeLabel(parent, screen) : '');
+      // An empty field shows its hint, so that is what it answers to.
+      const label =
+        own ||
+        (node.flags.checkable && parent ? nodeLabel(parent, screen) : '') ||
+        (node.hint ?? '');
       targetLabel = label.toLowerCase();
     }
     if (fault?.type === 'noEffect') return { ok: true };
+    if (action.kind === 'type') this.typed.push(action.text);
 
     const transition = this.graph.transitions.find(
       (t) =>
@@ -105,7 +115,13 @@ export class SimulatedDevice implements PerceptionPort, ActuationPort {
   }
 
   private screen(id: string): UiSnapshot {
-    return this.graph.screens[this.assertScreen(id)] as UiSnapshot;
+    const screen = this.graph.screens[this.assertScreen(id)] as UiSnapshot;
+    if (!screen.nodes.some((node) => node.text === TYPED)) return screen;
+    const latest = this.typed.at(-1) ?? '';
+    return {
+      ...screen,
+      nodes: screen.nodes.map((node) => (node.text === TYPED ? { ...node, text: latest } : node)),
+    };
   }
 
   private assertScreen(id: string): string {

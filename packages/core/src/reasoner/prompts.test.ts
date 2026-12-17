@@ -167,6 +167,12 @@ describe('decisionPrompt', () => {
     expect(system).toMatch(/never describe the steps/i);
   });
 
+  it('sends text messages by typing them, never by recording audio unless asked', () => {
+    const { system } = decisionPrompt(request);
+    expect(system).toMatch(/type it into the message field/i);
+    expect(system).toMatch(/never use the voice message/i);
+  });
+
   it('closes apps by going home, never by stopping them in Settings', () => {
     const { system } = decisionPrompt(request);
     expect(system).toMatch(/close an app.*home/i);

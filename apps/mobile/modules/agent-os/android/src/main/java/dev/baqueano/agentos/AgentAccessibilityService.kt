@@ -121,7 +121,9 @@ class AgentAccessibilityService : AccessibilityService() {
         val snapshot = built.data
         SnapshotJson.encode(snapshot).also {
           val ms = (SystemClock.elapsedRealtimeNanos() - start) / 1_000_000.0
-          Log.i(TAG, "capture package=${snapshot.packageName} nodes=${snapshot.nodes.size} ms=$ms")
+          // Counts only, never content: enough to tell whether a field reached the agent.
+          val editable = snapshot.nodes.count { it.flags.editable }
+          Log.i(TAG, "capture package=${snapshot.packageName} nodes=${snapshot.nodes.size} editable=$editable ms=$ms")
         }
       }
       onResult(result)

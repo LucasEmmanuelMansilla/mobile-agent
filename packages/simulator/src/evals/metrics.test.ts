@@ -1,7 +1,14 @@
-import type { LlmPort } from '@baqueano/core';
+import { type LlmPort, ProxyError } from '@baqueano/core';
 import { describe, expect, it } from 'vitest';
 
-import { countCalls, type EvalResult, formatTable, InstantClock, summarize } from './metrics';
+import {
+  countCalls,
+  type EvalResult,
+  formatTable,
+  InstantClock,
+  retryOnRateLimit,
+  summarize,
+} from './metrics';
 
 describe('InstantClock', () => {
   it('never blocks: sleeping just moves virtual time forward', async () => {
@@ -83,5 +90,33 @@ describe('formatTable', () => {
     expect(lines[0]).toMatch(/^task\s+success\s+decisions\s+llm calls\s+seconds\s+tokens$/);
     expect(lines[1]).toMatch(/^navigate-display\s+100%\s+3\.0\s+4\.0\s+6\.0\s+1234$/);
     expect(lines[2]).toMatch(/^dark-mode-on\s+0%\s+3\.0\s+4\.0\s+6\.0\s+-$/);
+  });
+});
+
+describe('retryOnRateLimit', () => {
+  it('waits and tries again while the proxy says rate_limited, then gives the result', async () => {
+    const waits: number[] = [];
+    let calls = 0;
+    const result = await retryOnRateLimit(
+      () => {
+        calls += 1;
+        if (calls < 3) return Promise.reject(new ProxyError('rate_limited', 429));
+        return Promise.resolve('ok');
+      },
+      (ms) => {
+        waits.push(ms);
+        return Promise.resolve();
+      },
+    );
+    expect(result).toBe('ok');
+    expect(waits).toEqual([61_000, 61_000]);
+  });
+
+  it('lets any other error through', async () => {
+    const boom = retryOnRateLimit(
+      () => Promise.reject(new Error('boom')),
+      () => Promise.resolve(),
+    );
+    await expect(boom).rejects.toThrow('boom');
   });
 });

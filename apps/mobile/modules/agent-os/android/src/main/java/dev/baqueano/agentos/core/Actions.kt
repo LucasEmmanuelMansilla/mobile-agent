@@ -5,7 +5,10 @@ enum class Direction { UP, DOWN, LEFT, RIGHT }
 /** A device action as the native layer executes it (JS `DeviceAction` minus `wait`). */
 sealed interface DeviceCommand {
   data class Tap(val index: Int) : DeviceCommand
-  data class Type(val index: Int, val text: String, val submit: Boolean) : DeviceCommand
+  data class Type(val index: Int, val text: String, val submit: Boolean) : DeviceCommand {
+    /** Logged on every action: what the owner writes stays out of the logs. */
+    override fun toString() = "Type(index=$index, chars=${text.length}, submit=$submit)"
+  }
   data class Scroll(val direction: Direction, val index: Int?) : DeviceCommand
   data object Back : DeviceCommand
   data object Home : DeviceCommand

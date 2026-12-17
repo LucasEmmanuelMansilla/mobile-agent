@@ -92,7 +92,7 @@ internal class OverlayController(
     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
     PixelFormat.TRANSLUCENT,
   ).apply {
-    gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
     y = BUBBLE_MARGIN_PX
     title = "BaqueanoBubble"
   }

@@ -215,3 +215,45 @@ describe('SimulatedDevice', () => {
     );
   });
 });
+
+describe('SimulatedDevice: typed text', () => {
+  const chat = snapshot('com.whatsapp', [
+    { index: 1, role: 'EditText', hint: 'Message', flags: { editable: true } },
+  ]);
+  const typed = snapshot('com.whatsapp', [
+    { index: 1, role: 'EditText', text: '{typed}', flags: { editable: true } },
+    { index: 2, role: 'ImageButton', desc: 'Send', flags: { clickable: true } },
+  ]);
+  const sent = snapshot('com.whatsapp', [
+    { index: 1, role: 'TextView', text: '{typed}' },
+    { index: 2, role: 'EditText', hint: 'Message', flags: { editable: true } },
+  ]);
+  const newChat = () =>
+    new SimulatedDevice({
+      start: 'chat',
+      screens: { chat, typed, sent },
+      transitions: [
+        { from: 'chat', on: { kind: 'type', label: 'message' }, to: 'typed' },
+        { from: 'typed', on: { kind: 'tap', label: 'send' }, to: 'sent' },
+      ],
+    });
+
+  it('shows what was typed wherever a screen says {typed}, and keeps a record of it', async () => {
+    const phone = newChat();
+    await phone.perform({
+      kind: 'type',
+      target: { index: 1 },
+      text: 'Llego tarde.',
+      submit: false,
+    });
+    expect((await phone.snapshot()).nodes[0]?.text).toBe('Llego tarde.');
+    await phone.perform({ kind: 'tap', target: { index: 2 } });
+    expect((await phone.snapshot()).nodes[0]?.text).toBe('Llego tarde.');
+    expect(phone.typed).toEqual(['Llego tarde.']);
+  });
+
+  it('shows an empty text before anything was typed', async () => {
+    const phone = new SimulatedDevice({ start: 'sent', screens: { sent }, transitions: [] });
+    expect((await phone.snapshot()).nodes[0]?.text).toBe('');
+  });
+});

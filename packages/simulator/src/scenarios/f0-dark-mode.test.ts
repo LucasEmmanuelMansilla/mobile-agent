@@ -2,23 +2,14 @@
  * F0 acceptance scenarios: "Activá el modo oscuro" end to end on a simulated phone.
  * Screens mirror the real Settings screens dumped in spike 01 (system UI in English).
  */
-import {
-  AgentRuntime,
-  type Decision,
-  type DecisionRequest,
-  type Expectation,
-  type Plan,
-} from '@baqueano/core';
+import { AgentRuntime, type Plan } from '@baqueano/core';
 import { describe, expect, it } from 'vitest';
 
 import { ManualClock } from '../manual-clock';
-import {
-  ScriptedConfirmation,
-  ScriptedReasoner,
-  type ScriptedDecision,
-} from '../scripted-reasoner';
+import { ScriptedConfirmation, ScriptedReasoner } from '../scripted-reasoner';
 import type { SimulatedDevice } from '../simulated-device';
 import { newSettingsPhone as newPhone, SETTINGS } from './settings-phone';
+import { base, complete, tapLabel } from './steps';
 
 const GOAL = 'Activá el modo oscuro';
 
@@ -29,37 +20,11 @@ const PLAN: Plan = {
   ],
 };
 
-const base = (over: Partial<Decision> & Pick<Decision, 'action'>): Decision => ({
-  thought: '',
-  expectation: {},
-  irreversible: false,
-  ...over,
-});
-
-/** Scripted brain step that reads the rendered context to find the node by its label. */
-const tapLabel =
-  (label: string, expectation: Expectation, onDecide?: () => void): ScriptedDecision =>
-  (request: DecisionRequest) => {
-    // Like the model is told to: target the row, not the scrollable list that contains it.
-    const line = request.context
-      .split('\n')
-      .find((l) => /^\[\d+\]/.test(l) && l.includes(label) && !l.includes('scrollable'));
-    const index = Number(line?.match(/^\[(\d+)\]/)?.[1]);
-    if (!index) throw new Error(`"${label}" not in context:\n${request.context}`);
-    onDecide?.();
-    return base({
-      thought: `Toco "${label}"`,
-      action: { kind: 'tap', target: { index } },
-      expectation,
-    });
-  };
-
 const openSettings = base({
   thought: 'Abro Ajustes',
   action: { kind: 'launchApp', packageName: SETTINGS },
   expectation: { inApp: SETTINGS, screenChanges: true },
 });
-const complete = (summary: string) => base({ action: { kind: 'completeSubGoal', summary } });
 
 /** The owner approves by default: turning Dark theme on is the goal, so they would say yes. */
 function run(

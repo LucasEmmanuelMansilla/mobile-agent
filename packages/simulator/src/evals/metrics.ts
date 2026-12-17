@@ -1,4 +1,4 @@
-import type { ClockPort, LlmPort } from '@baqueano/core';
+import { type ClockPort, type LlmPort, ProxyError } from '@baqueano/core';
 
 /** Virtual time that never blocks: a real model may ask to `wait`, and evals must not hang. */
 export class InstantClock implements ClockPort {
@@ -92,4 +92,25 @@ export function formatTable(summaries: TaskSummary[]): string {
         .trimEnd(),
     )
     .join('\n');
+}
+
+/** The proxy's per-device limit is per minute: waiting a bit over one always clears it. */
+const RATE_LIMIT_WAIT_MS = 61_000;
+
+/**
+ * Evals send requests faster than a person would and hit the proxy's per-minute limit: wait it
+ * out and try again instead of counting it as the agent failing.
+ */
+export async function retryOnRateLimit<T>(
+  call: () => Promise<T>,
+  sleep: (ms: number) => Promise<void>,
+): Promise<T> {
+  for (;;) {
+    try {
+      return await call();
+    } catch (error) {
+      if (!(error instanceof ProxyError && error.code === 'rate_limited')) throw error;
+      await sleep(RATE_LIMIT_WAIT_MS);
+    }
+  }
 }

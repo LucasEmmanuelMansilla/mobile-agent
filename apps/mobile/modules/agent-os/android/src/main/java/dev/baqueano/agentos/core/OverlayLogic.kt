@@ -17,7 +17,8 @@ enum class BubblePlacement {
 
   companion object {
     fun choose(target: Bounds?, screen: ScreenSize): BubblePlacement {
-      if (target == null) return BOTTOM
+      // Chats, search bars and send buttons live at the bottom: keep them in sight.
+      if (target == null) return TOP
       val centerY = (target.top + target.bottom) / 2
       return if (centerY > screen.height / 2) TOP else BOTTOM
     }

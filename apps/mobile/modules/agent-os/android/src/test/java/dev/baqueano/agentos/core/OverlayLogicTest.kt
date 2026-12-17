@@ -8,8 +8,8 @@ class BubblePlacementTest {
   private val screen = ScreenSize(1080, 2460)
 
   @Test
-  fun `defaults to the bottom when there is no target`() {
-    assertEquals(BubblePlacement.BOTTOM, BubblePlacement.choose(null, screen))
+  fun `defaults to the top, leaving free the bottom where apps keep the field to write in`() {
+    assertEquals(BubblePlacement.TOP, BubblePlacement.choose(null, screen))
   }
 
   @Test

@@ -1,6 +1,7 @@
 package dev.baqueano.agentos.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -64,5 +65,12 @@ class ActionDecoderTest {
   @Test
   fun `wait is handled by the JS clock, never sent to native`() {
     assertEquals("Unsupported action kind: wait", error(mapOf("kind" to "wait", "ms" to 500.0)))
+  }
+
+  @Test
+  fun `a typed text never shows up in logs, only its length`() {
+    val shown = DeviceCommand.Type(index = 54, text = "llego tarde", submit = false).toString()
+    assertFalse(shown.contains("llego"))
+    assertTrue(shown.contains("chars=11"))
   }
 }
