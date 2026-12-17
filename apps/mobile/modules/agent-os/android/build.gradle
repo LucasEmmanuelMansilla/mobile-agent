@@ -39,6 +39,9 @@ android {
 }
 
 dependencies {
+  // Headless JS: a press of the accessibility button starts JS when none runs.
+  implementation 'com.facebook.react:react-android'
+
   // Overlay UI (TYPE_ACCESSIBILITY_OVERLAY windows), validated in spike 03.
   implementation 'androidx.compose.foundation:foundation-android:1.12.1'
   implementation 'androidx.compose.ui:ui-android:1.12.1'

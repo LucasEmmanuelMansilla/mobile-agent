@@ -23,6 +23,7 @@ declare class AgentOsNativeModule extends NativeModule<AgentOsEvents> {
   performAction(
     action: NativeAction,
   ): Promise<{ ok: true; detail?: string } | { ok: false; error: string }>;
+  setAssistantReady(): void;
   /** Kill switch: the native layer refuses every action until released. */
   engageHardStop(): void;
   releaseHardStop(): void;
@@ -139,6 +140,11 @@ export const confirmSheet = {
 };
 
 /** The owner pressed the system accessibility button (or their shortcut) to invoke Baqueano. */
+/** Tells the native side the assistant listens: presses then arrive through onInvoked. */
+export function setAssistantReady(): void {
+  AgentOs.setAssistantReady();
+}
+
 export function onInvoked(listener: () => void) {
   return AgentOs.addListener('onInvoked', listener);
 }

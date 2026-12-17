@@ -86,6 +86,11 @@ class AgentOsModule : Module() {
 
     // Overlay: bubble with status + STOP, and the highlight on the node about to be touched.
     Events("onStopPressed", "onConfirmationAnswer", "onInvoked")
+
+    // JS says its assistant listens for presses: from now on they go to it as events.
+    Function("setAssistantReady") {
+      mainHandler.post { AgentAccessibilityService.router.ready = true }
+    }
     OnCreate {
       AgentAccessibilityService.onStopPressed = { sendEvent("onStopPressed", emptyMap<String, Any>()) }
       AgentAccessibilityService.onInvoked = { sendEvent("onInvoked", emptyMap<String, Any>()) }
@@ -97,6 +102,7 @@ class AgentOsModule : Module() {
       AgentAccessibilityService.onStopPressed = null
       AgentAccessibilityService.onConfirmationAnswer = null
       AgentAccessibilityService.onInvoked = null
+      mainHandler.post { AgentAccessibilityService.router.ready = false }
       listener?.cancel()
       listener = null
       player?.stop()

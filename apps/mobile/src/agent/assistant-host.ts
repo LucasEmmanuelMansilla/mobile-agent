@@ -1,6 +1,6 @@
 import { type AgentState, Assistant, traceLine } from '@baqueano/core';
 
-import { onInvoked } from '../../modules/agent-os';
+import { onInvoked, setAssistantReady } from '../../modules/agent-os';
 import { type AgentRun, startAgentRun } from './agent-run';
 import { nativeDialog, nativeSpeech, prewarmVoice } from './native-speech';
 
@@ -31,7 +31,8 @@ let started = false;
 
 /**
  * Listens for the accessibility button for as long as the JS runtime lives (it keeps running
- * in background, spike 02). Idempotent: call it once at startup.
+ * in background, spike 02). Called by the app's layout, or by the headless task when a press
+ * had to start JS (index.ts). Idempotent.
  */
 export function startAssistantHost(): void {
   if (started) return;
@@ -40,4 +41,6 @@ export function startAssistantHost(): void {
   onInvoked(() => {
     void assistant.invoke();
   });
+  // Only now: presses before this start JS again instead of going nowhere.
+  setAssistantReady();
 }

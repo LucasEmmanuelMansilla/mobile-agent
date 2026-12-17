@@ -19,6 +19,8 @@ import dev.baqueano.agentos.core.DeviceCommand
 import dev.baqueano.agentos.core.GuardContext
 import dev.baqueano.agentos.core.GuardDecision
 import dev.baqueano.agentos.core.HardStop
+import dev.baqueano.agentos.core.InvocationRoute
+import dev.baqueano.agentos.core.InvocationRouter
 import dev.baqueano.agentos.core.SnapshotJson
 
 /**
@@ -63,8 +65,19 @@ class AgentAccessibilityService : AccessibilityService() {
   /** The system accessibility button (or the owner's shortcut) invokes Baqueano from anywhere. */
   private val invokeCallback = object : AccessibilityButtonController.AccessibilityButtonCallback() {
     override fun onClicked(controller: AccessibilityButtonController) {
-      onInvoked?.invoke()
+      when (router.onPressed()) {
+        InvocationRoute.EMIT -> onInvoked?.invoke()
+        InvocationRoute.START_HEADLESS -> startHeadless()
+        InvocationRoute.IGNORE -> Log.i(TAG, "invoke ignored: JS is starting")
+      }
     }
+  }
+
+  /** No JS is listening: start it without a screen; its task opens the conversation. */
+  private fun startHeadless() {
+    Log.i(TAG, "invoke: starting JS without a screen")
+    runCatching { HeadlessStarter.start(application) }
+      .onFailure { Log.w(TAG, "could not start JS: ${it.javaClass.simpleName}: ${it.message}") }
   }
 
   internal fun showOverlay() = main.post { overlay.show() }
@@ -206,6 +219,9 @@ class AgentAccessibilityService : AccessibilityService() {
 
     /** Set by the JS bridge to forward accessibility button presses (invocations). */
     internal var onInvoked: (() -> Unit)? = null
+
+    /** Where presses go: to JS when it listens, else they start it. Main thread only. */
+    internal val router = InvocationRouter { SystemClock.elapsedRealtime() }
 
     /** Set by the JS bridge to forward confirmation sheet presses. */
     internal var onConfirmationAnswer: ((Boolean) -> Unit)? = null
