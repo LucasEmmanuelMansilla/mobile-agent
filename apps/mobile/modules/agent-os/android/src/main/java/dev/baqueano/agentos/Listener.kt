@@ -5,45 +5,36 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import dev.baqueano.agentos.core.RecognitionOutcome
 
 /**
- * Spoken question and answer: says the question, waits until it has been said (so the
- * microphone does not hear the agent), then listens once in Rioplatense Spanish.
- * One question at a time; a new one cancels the previous. Must be used from the main thread.
+ * Listens once in Rioplatense Spanish (falling back to other Spanish variants when es-AR has
+ * no language pack). The question is said beforehand by Baqueano's voice, from JS.
+ * One listen at a time; a new one cancels the previous. Must be used from the main thread.
  */
-internal class Dialog(context: Context, private val speech: Speech) {
+internal class Listener(context: Context) {
   private val app = context.applicationContext
-  private val main = Handler(Looper.getMainLooper())
   private var recognizer: SpeechRecognizer? = null
   private var pending: Pending? = null
 
   private class Pending(val onAnswer: (String?) -> Unit, val onUnavailable: (String) -> Unit)
 
   /**
-   * Always says the question: someone who cannot see the screen must hear it even when they
-   * have to answer with the buttons. Then answers with what was heard (null on silence), or
-   * reports why voice input is unavailable (no permission, no recognizer).
+   * Answers with what was heard (null on silence), or reports why voice input is unavailable
+   * (no permission, no recognizer).
    */
-  fun ask(question: String, onAnswer: (String?) -> Unit, onUnavailable: (String) -> Unit) {
+  fun listen(onAnswer: (String?) -> Unit, onUnavailable: (String) -> Unit) {
     cancel()
     val current = Pending(onAnswer, onUnavailable)
     pending = current
-    speech.speakThen(question, interrupt = true) {
-      main.post {
-        if (pending !== current) return@post
-        val unavailable = unavailableReason()
-        if (unavailable != null) {
-          settle(current) { it.onUnavailable(unavailable) }
-        } else {
-          listen(current, RecognitionOutcome.LOCALES.first())
-        }
-      }
+    val unavailable = unavailableReason()
+    if (unavailable != null) {
+      settle(current) { it.onUnavailable(unavailable) }
+    } else {
+      listen(current, RecognitionOutcome.LOCALES.first())
     }
   }
 
@@ -54,17 +45,14 @@ internal class Dialog(context: Context, private val speech: Speech) {
     else -> null
   }
 
-  /** Stops talking and listening; a pending question is answered with silence. */
+  /** Stops listening; a pending listen is answered with silence. */
   fun cancel() {
     val current = pending
     pending = null
     recognizer?.cancel()
     recognizer?.destroy()
     recognizer = null
-    if (current != null) {
-      speech.stop()
-      current.onAnswer(null)
-    }
+    current?.onAnswer(null)
   }
 
   private fun listen(current: Pending, locale: String) {

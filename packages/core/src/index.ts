@@ -30,8 +30,22 @@ export {
   ProxyError,
 } from './reasoner/proxy-client';
 export { decisionJsonSchema, planJsonSchema, toDecision, toPlan } from './reasoner/wire';
-export { type NarrationLevel, narrate, narrationFor } from './presentation/narration';
+export {
+  ACKNOWLEDGEMENTS,
+  closingLine,
+  narrate,
+  narrationFor,
+  STILL_WORKING,
+} from './presentation/narration';
 export { type Answer, interpretAnswer } from './confirmation/answer';
 export { appName, type ConfirmationQuestion, confirmationQuestion } from './confirmation/question';
 export { VoiceConfirmation, type VoiceConfirmationPorts } from './confirmation/voice-confirmation';
-export { Assistant, type AssistantPorts, type AssistantState } from './assistant/assistant';
+export {
+  Assistant,
+  type AssistantPorts,
+  type AssistantState,
+  FAREWELL,
+  FOLLOW_UPS,
+} from './assistant/assistant';
+export { NeuralVoice, type NeuralVoicePorts } from './voice/neural-voice';
+export { SpokenDialog, type SpokenDialogPorts } from './voice/spoken-dialog';

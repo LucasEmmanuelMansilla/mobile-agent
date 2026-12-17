@@ -1,11 +1,14 @@
 import { AgentRuntime, type AgentState, narrate } from '@baqueano/core';
 
 import { engageHardStop, releaseHardStop } from '../../modules/agent-os';
-import { nativeConfirmSheet, nativeDialog, voiceConfirmation } from './native-confirmation';
+import { nativeConfirmSheet, voiceConfirmation } from './native-confirmation';
 import { nativeActuation, nativeClock, nativePerception } from './native-ports';
-import { nativeSpeech } from './native-speech';
+import { nativeDialog, nativeSpeech } from './native-speech';
 import { bindOverlayStop, overlayTransitions } from './overlay-bridge';
 import { llmReasoner } from './proxy';
+
+/** Orders run so far: varies the acknowledgement ("Dale.", "Ya va."…) between them. */
+let orders = 0;
 
 export type AgentRun = {
   /** Resolves with the final state (done, failed or aborted). Never rejects. */
@@ -29,7 +32,7 @@ export type AgentRunOptions = {
 export function startAgentRun(goal: string, options: AgentRunOptions = {}): AgentRun {
   releaseHardStop();
   const mirror = overlayTransitions();
-  const speak = narrate(nativeSpeech, 'normal');
+  const speak = narrate(nativeSpeech, orders++);
   const runtime = new AgentRuntime(
     {
       perception: nativePerception,

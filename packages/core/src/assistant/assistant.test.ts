@@ -45,6 +45,7 @@ function setup(heard: (string | null | Error)[] = []) {
   const speech: SpeechPort = {
     speak: (utterance) => {
       said.push(utterance);
+      return Promise.resolve();
     },
     stop: () => undefined,
   };
@@ -68,25 +69,98 @@ function setup(heard: (string | null | Error)[] = []) {
     goals,
     stops: () => stops,
     cancels: () => cancels,
-    finishRun: () => pendingRun?.resolve({ phase: 'done', summary: 'ok' }),
+    said_: said,
+    finishRun: (state: AgentState = { phase: 'done', summary: 'Listo, ya abrí WhatsApp.' }) =>
+      pendingRun?.resolve(state),
   };
 }
 
 describe('Assistant', () => {
   it('asks what to do and runs the spoken order', async () => {
-    const t = setup(['mandale a Juan que llego tarde']);
+    const t = setup(['mandale a Juan que llego tarde', null]);
     const session = t.assistant.invoke();
     await tick();
     expect(t.assistant.state).toBe('running');
     t.finishRun();
     await session;
 
-    expect(t.asked).toEqual(['¿Qué hago?']);
+    expect(t.asked[0]).toBe('¿Qué hago?');
     expect(t.goals).toEqual(['mandale a Juan que llego tarde']);
     expect(t.assistant.state).toBe('idle');
   });
 
-  it('says so when it heard nothing', async () => {
+  it('answers like a person and offers to keep helping, then listens', async () => {
+    const t = setup(['abrí WhatsApp', null]);
+    const session = t.assistant.invoke();
+    await tick();
+    t.finishRun({ phase: 'done', summary: 'Listo, ya abrí WhatsApp.' });
+    await session;
+    expect(t.asked).toEqual(['¿Qué hago?', 'Listo, ya abrí WhatsApp. ¿Necesitás algo más?']);
+  });
+
+  it('keeps the conversation going: the answer to "¿algo más?" is the next order', async () => {
+    const t = setup(['abrí WhatsApp', 'leeme el último mensaje', 'no, gracias']);
+    const session = t.assistant.invoke();
+    await tick();
+    t.finishRun();
+    await tick();
+    await tick();
+    t.finishRun({ phase: 'done', summary: 'x', reply: 'Juan te escribió: llego tarde.' });
+    await session;
+
+    expect(t.goals).toEqual(['abrí WhatsApp', 'leeme el último mensaje']);
+    expect(t.asked[2]).toMatch(/^Juan te escribió: llego tarde\. ¿/);
+    expect(t.said()).toEqual(['Dale, cualquier cosa me llamás.']);
+    expect(t.assistant.state).toBe('idle');
+  });
+
+  it.each([['no'], ['nada'], ['gracias'], ['no, eso es todo'], [null]])(
+    'says goodbye when the owner is done ("%s")',
+    async (answer) => {
+      const t = setup(['abrí WhatsApp', answer]);
+      const session = t.assistant.invoke();
+      await tick();
+      t.finishRun();
+      await session;
+      expect(t.goals).toHaveLength(1);
+      expect(t.said()).toEqual(['Dale, cualquier cosa me llamás.']);
+      expect(t.assistant.state).toBe('idle');
+    },
+  );
+
+  it('a bare "sí" to "¿algo más?" gets asked what to do', async () => {
+    const t = setup(['abrí WhatsApp', 'sí', null]);
+    const session = t.assistant.invoke();
+    await tick();
+    t.finishRun();
+    await session;
+    expect(t.asked[2]).toBe('¿Qué hago?');
+    expect(t.goals).toHaveLength(1);
+  });
+
+  it('after a failure, explains it in plain words and offers to try something else', async () => {
+    const t = setup(['abrí Spotify', null]);
+    const session = t.assistant.invoke();
+    await tick();
+    t.finishRun({ phase: 'failed', reason: 'Proxy error: network_error: offline' });
+    await session;
+    expect(t.asked[1]).toMatch(/^No tengo conexión a internet\. ¿/);
+  });
+
+  it('varies the follow-up question from one turn to the next', async () => {
+    const t = setup(['abrí WhatsApp', 'abrí YouTube', null]);
+    const session = t.assistant.invoke();
+    await tick();
+    t.finishRun();
+    await tick();
+    await tick();
+    t.finishRun();
+    await session;
+    const followUps = t.asked.slice(1).map((q) => q.replace('Listo, ya abrí WhatsApp. ', ''));
+    expect(new Set(followUps).size).toBe(2);
+  });
+
+  it('says so when it heard nothing at first', async () => {
     const t = setup([null]);
     await t.assistant.invoke();
     expect(t.said()).toEqual(['No te escuché.']);
@@ -102,7 +176,7 @@ describe('Assistant', () => {
   });
 
   it('a long order that contains "no" is still an order', async () => {
-    const t = setup(['no te olvides de mandarle a Juan que llego tarde']);
+    const t = setup(['no te olvides de mandarle a Juan que llego tarde', null]);
     const session = t.assistant.invoke();
     await tick();
     t.finishRun();
@@ -119,7 +193,7 @@ describe('Assistant', () => {
     expect(t.assistant.state).toBe('idle');
   });
 
-  it('invoked while working, it stops the run (a hands-free STOP)', async () => {
+  it('invoked while working, it stops the run, says so at once and stops listening', async () => {
     const t = setup(['abrí YouTube']);
     const session = t.assistant.invoke();
     await tick();
@@ -130,6 +204,7 @@ describe('Assistant', () => {
 
     expect(t.stops()).toBe(1);
     expect(t.asked).toHaveLength(1);
+    expect(t.said_).toEqual([{ text: 'Frené.', priority: 'high', interrupt: true }]);
     expect(t.assistant.state).toBe('idle');
   });
 
@@ -154,6 +229,7 @@ describe('Assistant', () => {
       speech: {
         speak: (utterance) => {
           spoken.push(utterance.text);
+          return Promise.resolve();
         },
         stop: () => undefined,
       },

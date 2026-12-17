@@ -95,8 +95,10 @@ class AgentOsModule : Module() {
       AgentAccessibilityService.onStopPressed = null
       AgentAccessibilityService.onConfirmationAnswer = null
       AgentAccessibilityService.onInvoked = null
-      dialog?.cancel()
-      dialog = null
+      listener?.cancel()
+      listener = null
+      player?.stop()
+      player = null
       speech?.shutdown()
       speech = null
     }
@@ -116,22 +118,32 @@ class AgentOsModule : Module() {
       )
     }
 
-    // Voice: TextToSpeech in Rioplatense Spanish (created on first use, lives with the module).
-    Function("speak") { text: String, interrupt: Boolean -> voice().speak(text, interrupt) }
+    // Neural voice: plays the proxy's audio; resolves when it ends or is stopped.
+    AsyncFunction("playAudio") { base64: String, mediaType: String, promise: Promise ->
+      mainHandler.post {
+        val audio = player ?: AudioPlayer(context).also { player = it }
+        audio.play(base64, mediaType) { promise.resolve(null) }
+      }
+    }
+    Function("stopAudio") { mainHandler.post { player?.stop() } }
+
+    // System voice (fallback): TextToSpeech in Rioplatense Spanish; resolves once said or cut.
+    AsyncFunction("speak") { text: String, interrupt: Boolean, promise: Promise ->
+      voice().speakThen(text, interrupt) { promise.resolve(null) }
+    }
     Function("stopSpeaking") { speech?.stop() }
 
-    // Spoken question → what was heard (null on silence); rejects when voice is unavailable.
-    AsyncFunction("ask") { question: String, promise: Promise ->
+    // Listens once → what was heard (null on silence); rejects when voice input is unavailable.
+    AsyncFunction("listen") { promise: Promise ->
       mainHandler.post {
-        val talk = dialog ?: Dialog(context, voice()).also { dialog = it }
-        talk.ask(
-          question,
+        val ears = listener ?: Listener(context).also { listener = it }
+        ears.listen(
           onAnswer = { promise.resolve(it) },
           onUnavailable = { code -> promise.reject(code, "Voice input is unavailable: $code", null) },
         )
       }
     }
-    Function("cancelAsk") { mainHandler.post { dialog?.cancel() } }
+    Function("cancelListen") { mainHandler.post { listener?.cancel() } }
 
     // Confirmation sheet: the pressed answer arrives as the onConfirmationAnswer event.
     Function("confirmShow") { question: String, app: String, detail: String? ->
@@ -151,7 +163,8 @@ class AgentOsModule : Module() {
 
   private val mainHandler = Handler(Looper.getMainLooper())
   private var speech: Speech? = null
-  private var dialog: Dialog? = null
+  private var listener: Listener? = null
+  private var player: AudioPlayer? = null
 
   private fun voice(): Speech = speech ?: Speech(context).also { speech = it }
 }

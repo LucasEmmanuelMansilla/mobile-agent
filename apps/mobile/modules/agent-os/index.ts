@@ -27,12 +27,15 @@ declare class AgentOsNativeModule extends NativeModule<AgentOsEvents> {
   overlayShow(): void;
   overlayHide(): void;
   overlayUpdate(view: OverlayView): void;
-  /** Says `text` in Rioplatense Spanish; `interrupt` cuts whatever is being said first. */
-  speak(text: string, interrupt: boolean): void;
+  /** Plays the neural voice's base64 audio; resolves when it ends or is stopped. */
+  playAudio(base64: string, mediaType: string): Promise<void>;
+  stopAudio(): void;
+  /** System voice (fallback), es-AR; `interrupt` cuts it first. Resolves once said or cut. */
+  speak(text: string, interrupt: boolean): Promise<void>;
   stopSpeaking(): void;
-  /** Says the question, then listens once (es-AR). Null on silence; rejects if voice is unavailable. */
-  ask(question: string): Promise<string | null>;
-  cancelAsk(): void;
+  /** Listens once (es-AR). Null on silence or cancel; rejects if voice input is unavailable. */
+  listen(): Promise<string | null>;
+  cancelListen(): void;
   /** Big Yes/No sheet; the answer arrives as onConfirmationAnswer. */
   confirmShow(question: string, app: string, detail: string | null): void;
   confirmHide(): void;
@@ -94,14 +97,21 @@ export const overlay = {
   onStop: (listener: () => void) => AgentOs.addListener('onStopPressed', listener),
 };
 
-export const voice = {
+/** The neural voice's player. */
+export const audio = {
+  play: (base64: string, mediaType: string) => AgentOs.playAudio(base64, mediaType),
+  stop: () => AgentOs.stopAudio(),
+};
+
+/** The system voice, used when the neural one fails. */
+export const systemVoice = {
   speak: (text: string, interrupt: boolean) => AgentOs.speak(text, interrupt),
   stop: () => AgentOs.stopSpeaking(),
 };
 
-export const dialog = {
-  ask: (question: string) => AgentOs.ask(question),
-  cancel: () => AgentOs.cancelAsk(),
+export const ears = {
+  listen: () => AgentOs.listen(),
+  cancel: () => AgentOs.cancelListen(),
 };
 
 let pendingAnswer: { remove: () => void } | undefined;

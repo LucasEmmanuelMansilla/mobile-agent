@@ -75,12 +75,33 @@ export type Utterance = {
 };
 
 /**
- * The agent's voice. Fire-and-forget: the agent never waits for speech to finish.
- * Adapter: native TextToSpeech (es-AR); tests use fakes.
+ * The agent's voice. The agent itself never waits for it; questions do (the microphone opens
+ * only after the question has been heard). Adapters: NeuralVoice (proxy + audio player) with
+ * the native TextToSpeech as fallback; tests use fakes.
  */
 export interface SpeechPort {
-  speak(utterance: Utterance): void;
+  /** Resolves once it has finished sounding, was cut, or could not be said. Never rejects. */
+  speak(utterance: Utterance): Promise<void>;
   stop(): void;
+}
+
+/** An audio file from the neural voice, base64 encoded. */
+export type SpeechAudio = { audio: string; mediaType: string };
+
+/** Plays an audio file on the accessibility stream. Adapter: native MediaPlayer. */
+export interface AudioPlayerPort {
+  /** Resolves when playback ends or is stopped. */
+  play(audio: SpeechAudio): Promise<void>;
+  stop(): void;
+}
+
+/**
+ * Listens once for the owner's voice (es-AR). Adapter: native SpeechRecognizer.
+ * Resolves with what was heard, null on silence or cancel; rejects if voice input is unavailable.
+ */
+export interface ListenPort {
+  listen(): Promise<string | null>;
+  cancel(): void;
 }
 
 /** Asks the human before irreversible actions. Adapter: overlay confirmation sheet. */
@@ -93,7 +114,7 @@ export interface ConfirmationPort {
  * Spoken question and answer. `ask` says the question, waits until it has been said, listens
  * and resolves with what was heard (null on silence or no match). Rejects when the microphone
  * is unavailable. `cancel` stops talking and listening; a pending `ask` resolves null.
- * Adapter: native TextToSpeech + SpeechRecognizer (es-AR).
+ * Adapter: SpokenDialog (SpeechPort + ListenPort).
  */
 export interface DialogPort {
   ask(question: string): Promise<string | null>;

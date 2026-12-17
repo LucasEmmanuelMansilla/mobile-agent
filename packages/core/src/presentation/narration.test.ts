@@ -4,7 +4,7 @@ import type { Decision, Plan } from '../domain/types';
 import type { AgentState, RunContext } from '../engine/types';
 import type { SpeechPort, Utterance } from '../ports/types';
 import { snapshot } from '../testing/snapshot-builder';
-import { narrate, narrationFor } from './narration';
+import { ACKNOWLEDGEMENTS, closingLine, narrate, narrationFor } from './narration';
 
 const plan: Plan = { subGoals: [{ description: 'Abrir Display', doneWhen: 'Display visible' }] };
 const ctx: RunContext = {
@@ -26,6 +26,13 @@ const decision = (thought: string): Decision => ({
 });
 
 const deciding: AgentState = { phase: 'deciding', snapshot: screen, ...ctx };
+const atStep = (steps: number): AgentState => ({
+  phase: 'acting',
+  snapshot: screen,
+  decision: decision('Toco Display'),
+  ...ctx,
+  steps,
+});
 const acting = (thought: string): AgentState => ({
   phase: 'acting',
   snapshot: screen,
@@ -35,82 +42,49 @@ const acting = (thought: string): AgentState => ({
 const failed = (reason: string): AgentState => ({ phase: 'failed', reason });
 
 describe('narrationFor', () => {
-  it('acknowledges the order as soon as the agent starts', () => {
-    expect(narrationFor(undefined, { phase: 'planning', goal: 'x' }, 'minimal')).toEqual({
-      text: 'Dale.',
-      priority: 'normal',
-      interrupt: false,
-    });
-    // Capturing the screen keeps it in "planning": the acknowledgement is said once.
-    const before: AgentState = { phase: 'planning', goal: 'x' };
-    expect(narrationFor(before, { ...before, snapshot: screen }, 'normal')).toBeUndefined();
-  });
-
-  it('says what it is about to do, in the model own words, from the normal level up', () => {
-    expect(narrationFor(deciding, acting('Entro a Display'), 'normal')).toEqual({
-      text: 'Entro a Display',
-      priority: 'normal',
-      interrupt: false,
-    });
-    expect(narrationFor(deciding, acting('Entro a Display'), 'minimal')).toBeUndefined();
-    expect(narrationFor(deciding, acting('  '), 'normal')).toBeUndefined();
-  });
-
-  it('warns about a change of approach, but not after the owner said no', () => {
-    const replanning = (reason: string): AgentState => ({
-      phase: 'replanning',
-      reason,
-      ...ctx,
-    });
-    expect(narrationFor(deciding, replanning('NoEffect: nothing changed'), 'normal')?.text).toBe(
-      'No salió como esperaba. Pruebo de otra forma.',
-    );
-    expect(narrationFor(deciding, replanning('User rejected: Envío'), 'normal')).toBeUndefined();
-    expect(narrationFor(deciding, replanning('NoEffect'), 'minimal')).toBeUndefined();
-  });
-
-  it('always reports the result, with high priority', () => {
-    expect(
-      narrationFor(deciding, { phase: 'done', summary: 'Modo oscuro activado' }, 'minimal'),
-    ).toEqual({
-      text: 'Listo. Modo oscuro activado',
+  it('acknowledges the order once, as soon as the agent starts', () => {
+    expect(narrationFor(undefined, { phase: 'planning', goal: 'x' }, 'Ya va.')).toEqual({
+      text: 'Ya va.',
       priority: 'high',
       interrupt: false,
     });
+    const again = narrationFor({ phase: 'planning', goal: 'x' }, { phase: 'planning', goal: 'x' });
+    expect(again).toBeUndefined();
   });
 
-  it('speaks the reply to a question by itself, without "Listo."', () => {
-    expect(
-      narrationFor(
-        deciding,
-        { phase: 'done', summary: 'x', reply: 'Estás en Ajustes.' },
-        'minimal',
-      ),
-    ).toEqual({ text: 'Estás en Ajustes.', priority: 'high', interrupt: false });
+  it('never narrates its steps: no thoughts, no changes of approach', () => {
+    expect(narrationFor(deciding, acting('Entro a Display'))).toBeUndefined();
+    const replanning: AgentState = { phase: 'replanning', reason: 'NoEffect', ...ctx };
+    expect(narrationFor(acting('x'), replanning)).toBeUndefined();
+  });
+
+  it('on a long task, says once that it is still at it', () => {
+    expect(narrationFor(deciding, atStep(3))).toBeUndefined();
+    expect(narrationFor(deciding, atStep(4))?.text).toBe('Sigo, ya casi.');
+    expect(narrationFor(deciding, atStep(5))).toBeUndefined();
   });
 
   it('says what the model wanted to tell the owner, once', () => {
     const said: AgentState = {
       ...deciding,
       history: [
-        { thought: 'x', action: { kind: 'say', text: 'Encontré dos Juan.' }, result: 'ok' },
+        {
+          thought: 'x',
+          action: { kind: 'say', text: 'Encontré dos chats de Juan.' },
+          result: 'ok',
+        },
       ],
     } as AgentState;
-    expect(narrationFor(deciding, said, 'minimal')).toEqual({
-      text: 'Encontré dos Juan.',
-      priority: 'high',
-      interrupt: false,
-    });
-    // The same history seen again (e.g. after a capture) is not said twice.
-    expect(narrationFor(said, { ...said }, 'minimal')).toBeUndefined();
+    expect(narrationFor(deciding, said)).toMatchObject({ text: 'Encontré dos chats de Juan.' });
+    expect(narrationFor(said, said)).toBeUndefined();
   });
 
-  it('stops talking at once when stopped', () => {
-    expect(narrationFor(acting('x'), { phase: 'aborted' }, 'minimal')).toEqual({
-      text: 'Frené.',
-      priority: 'high',
-      interrupt: true,
-    });
+  it('leaves the ending to the conversation: results, failures and stops are not narrated', () => {
+    expect(narrationFor(deciding, { phase: 'done', summary: 'Listo, ya abrí WhatsApp.' })).toBe(
+      undefined,
+    );
+    expect(narrationFor(deciding, failed('Proxy error: upstream_error (502)'))).toBeUndefined();
+    expect(narrationFor(deciding, { phase: 'aborted' })).toBeUndefined();
   });
 
   it('says when it is paused', () => {
@@ -120,7 +94,23 @@ describe('narrationFor', () => {
       decision: decision('x'),
       ...ctx,
     };
-    expect(narrationFor(deciding, paused, 'minimal')?.text).toBe('En pausa.');
+    expect(narrationFor(deciding, paused)?.text).toBe('En pausa.');
+  });
+});
+
+describe('closingLine', () => {
+  it('ends with what the agent would tell the owner', () => {
+    expect(closingLine({ phase: 'done', summary: 'Listo, ya abrí WhatsApp.' })).toBe(
+      'Listo, ya abrí WhatsApp.',
+    );
+    expect(
+      closingLine({ phase: 'done', summary: 'x', reply: 'Juan te escribió: llega a las ocho.' }),
+    ).toBe('Juan te escribió: llega a las ocho.');
+    expect(closingLine({ phase: 'done', summary: 'Nothing to do' })).toBe(
+      'Ya estaba hecho, no tuve que tocar nada.',
+    );
+    expect(closingLine({ phase: 'aborted' })).toBe('Frené.');
+    expect(closingLine(deciding)).toBeUndefined();
   });
 
   it.each([
@@ -141,15 +131,7 @@ describe('narrationFor', () => {
     ['Invalid decision after 2 attempts: x', 'Me confundí y no supe cómo seguir.'],
     ['WhatsApp no está instalado', 'No pude: WhatsApp no está instalado'],
   ])('explains the failure "%s" in plain words', (reason, text) => {
-    expect(narrationFor(deciding, failed(reason), 'minimal')).toEqual({
-      text,
-      priority: 'high',
-      interrupt: false,
-    });
-  });
-
-  it('stays quiet on internal phases', () => {
-    expect(narrationFor(acting('x'), { phase: 'observing', ...ctx }, 'detailed')).toBeUndefined();
+    expect(closingLine(failed(reason))).toBe(text);
   });
 });
 
@@ -159,22 +141,23 @@ describe('narrate', () => {
     const speech: SpeechPort = {
       speak: (utterance) => {
         said.push(utterance);
+        return Promise.resolve();
       },
-      stop: () => {
-        said.push({ text: '<stop>', priority: 'high', interrupt: true });
-      },
+      stop: () => undefined,
     };
     return { speech, said };
   }
 
-  it('speaks each transition that has something to say, remembering the previous state', () => {
+  it('says only the acknowledgement on a plain task, varying it from one order to the next', () => {
     const { speech, said } = fakeSpeech();
-    const listener = narrate(speech, 'normal');
-    listener({ phase: 'planning', goal: 'x' });
-    listener({ phase: 'planning', goal: 'x', snapshot: screen });
-    listener(deciding);
-    listener(acting('Entro a Display'));
-    listener({ phase: 'done', summary: 'En Display' });
-    expect(said.map((u) => u.text)).toEqual(['Dale.', 'Entro a Display', 'Listo. En Display']);
+    for (let run = 0; run < 2; run += 1) {
+      const listener = narrate(speech, run);
+      listener({ phase: 'planning', goal: 'x' });
+      listener({ phase: 'planning', goal: 'x', snapshot: screen });
+      listener(deciding);
+      listener(acting('Entro a Display'));
+      listener({ phase: 'done', summary: 'Listo.' });
+    }
+    expect(said.map((u) => u.text)).toEqual([ACKNOWLEDGEMENTS[0], ACKNOWLEDGEMENTS[1]]);
   });
 });

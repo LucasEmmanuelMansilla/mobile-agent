@@ -6,6 +6,8 @@ export interface ProxyConfig {
   /** AI Gateway model ids per logical tier. */
   tiers: Record<LanguageTier, string>;
   embedModel: string;
+  /** Baqueano's voice: a speech model on the Gateway, its voice and how it should sound. */
+  speech: { model: string; voice: string; instructions: string };
   dailyTokenLimit: number;
   requestsPerMinute: number;
   maxOutputTokens: number;
@@ -25,6 +27,13 @@ const DEFAULT_TIERS: Record<LanguageTier, string> = {
   vision: 'openai/gpt-4.1-mini',
 };
 const DEFAULT_EMBED_MODEL = 'google/text-multilingual-embedding-002';
+/** Chosen by the owner on 2026-12-17 from samples: it follows accent and tone instructions. */
+const DEFAULT_SPEECH_MODEL = 'google/gemini-3.8-flash-tts';
+const DEFAULT_VOICE = 'Kore';
+const VOICE_INSTRUCTIONS =
+  'Hablá en español rioplatense de Argentina, con voseo y entonación porteña. ' +
+  'Tono cálido, tranquilo y cercano, como una persona que ayuda a un amigo. ' +
+  'Ritmo natural, sin sonar a locutor ni a máquina.';
 
 function positiveInt(env: Env, name: string, fallback: number): number {
   const raw = env[name];
@@ -44,6 +53,11 @@ export function loadConfig(env: Env): ProxyConfig {
       vision: env.MODEL_VISION ?? DEFAULT_TIERS.vision,
     },
     embedModel: env.MODEL_EMBED ?? DEFAULT_EMBED_MODEL,
+    speech: {
+      model: env.MODEL_SPEECH ?? DEFAULT_SPEECH_MODEL,
+      voice: env.VOICE_NAME ?? DEFAULT_VOICE,
+      instructions: VOICE_INSTRUCTIONS,
+    },
     dailyTokenLimit: positiveInt(env, 'DAILY_TOKEN_LIMIT', 300_000),
     requestsPerMinute: positiveInt(env, 'REQUESTS_PER_MINUTE', 30),
     maxOutputTokens: positiveInt(env, 'MAX_OUTPUT_TOKENS', 2_048),
@@ -56,5 +70,6 @@ export function gatewayModels(config: ProxyConfig): ModelProvider {
   return {
     language: (tier) => config.tiers[tier],
     embedding: () => config.embedModel,
+    speech: () => config.speech.model,
   };
 }

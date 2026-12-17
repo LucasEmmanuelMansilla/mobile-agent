@@ -1,7 +1,8 @@
-import { type ConfirmSheetPort, type DialogPort, VoiceConfirmation } from '@baqueano/core';
+import { type ConfirmSheetPort, VoiceConfirmation } from '@baqueano/core';
 import { PermissionsAndroid } from 'react-native';
 
-import { confirmSheet, dialog } from '../../modules/agent-os';
+import { confirmSheet } from '../../modules/agent-os';
+import { nativeDialog } from './native-speech';
 
 /**
  * Asks for the microphone while the app is in front, before a run starts: asked later, the
@@ -20,12 +21,6 @@ export async function requestMicrophone(): Promise<boolean> {
   });
   return result === PermissionsAndroid.RESULTS.GRANTED;
 }
-
-/** Never asks for permissions: the native side speaks the question, then listens if it can. */
-export const nativeDialog: DialogPort = {
-  ask: (question) => dialog.ask(question),
-  cancel: () => dialog.cancel(),
-};
 
 export const nativeConfirmSheet: ConfirmSheetPort = {
   show: (request) => confirmSheet.show(request),

@@ -2,6 +2,7 @@ import type {
   EmbedRequest,
   ProxyErrorCode,
   QuotaResponse,
+  SpeechResponse,
   RedeemResponse,
 } from '@baqueano/protocol';
 
@@ -72,6 +73,15 @@ export class ProxyClient implements LlmPort {
       throw new ProxyError('invalid_response', 200, 'missing embeddings');
     }
     return body.embeddings as number[][];
+  }
+
+  /** Baqueano's neural voice: the proxy turns `text` into an audio file. */
+  async speech(text: string): Promise<SpeechResponse> {
+    const body = await this.#request('POST', '/v1/speech', { text });
+    if (typeof body.audio !== 'string' || typeof body.mediaType !== 'string') {
+      throw new ProxyError('invalid_response', 200, 'missing audio');
+    }
+    return { audio: body.audio, mediaType: body.mediaType };
   }
 
   async quota(): Promise<QuotaResponse> {

@@ -160,6 +160,13 @@ describe('decisionPrompt', () => {
     expect(user).toContain('2. askUser "¿Le mando audio?" → no answer');
   });
 
+  it('ends a task with what a person would say, never a log of the steps', () => {
+    const { system } = decisionPrompt(request);
+    expect(system).toMatch(/completeSubGoal: note with what you would tell the owner/);
+    expect(system).toMatch(/Listo, ya abrí WhatsApp/);
+    expect(system).toMatch(/never describe the steps/i);
+  });
+
   it('closes apps by going home, never by stopping them in Settings', () => {
     const { system } = decisionPrompt(request);
     expect(system).toMatch(/close an app.*home/i);

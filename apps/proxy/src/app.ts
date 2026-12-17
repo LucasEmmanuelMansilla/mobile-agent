@@ -5,10 +5,13 @@ import {
   generateRequestSchema,
   type ProxyErrorCode,
   redeemRequestSchema,
+  type SpeechResponse,
+  speechRequestSchema,
   type TokenUsage,
 } from '@baqueano/protocol';
 import {
   embedMany,
+  generateSpeech,
   generateText,
   type JSONSchema7,
   jsonSchema,
@@ -237,6 +240,30 @@ export function createApp({ store, clock, config, models, log = consoleLog }: Ap
       return c.json({ embeddings: result.embeddings, usage: { tokens } });
     } catch (error) {
       log('embed_failed', errorMetadata(error));
+      return fail(c, 502, 'upstream_error');
+    }
+  });
+
+  // Baqueano's voice. Charged by spoken characters; the text itself is never logged.
+  authed.post('/speech', async (c) => {
+    const body = await readBody(c, speechRequestSchema);
+    if (!body.ok) return fail(c, 400, 'bad_request', body.message);
+    if ((await quotaOf(c)).remainingTokens <= 0) return fail(c, 429, 'quota_exceeded');
+
+    const { text } = body.value;
+    try {
+      const { audio } = await generateSpeech({
+        model: models.speech(),
+        text,
+        voice: config.speech.voice,
+        instructions: config.speech.instructions,
+        language: 'es',
+      });
+      await charge(c, text.length);
+      const response: SpeechResponse = { audio: audio.base64, mediaType: audio.mediaType };
+      return c.json(response);
+    } catch (error) {
+      log('speech_failed', errorMetadata(error));
       return fail(c, 502, 'upstream_error');
     }
   });

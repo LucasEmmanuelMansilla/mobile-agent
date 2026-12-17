@@ -2,8 +2,7 @@ import { Assistant, type AgentState } from '@baqueano/core';
 
 import { onInvoked } from '../../modules/agent-os';
 import { type AgentRun, startAgentRun } from './agent-run';
-import { nativeDialog } from './native-confirmation';
-import { nativeSpeech } from './native-speech';
+import { nativeDialog, nativeSpeech, prewarmVoice } from './native-speech';
 
 let current: AgentRun | undefined;
 
@@ -47,6 +46,7 @@ let started = false;
 export function startAssistantHost(): void {
   if (started) return;
   started = true;
+  prewarmVoice();
   onInvoked(() => {
     void assistant.invoke();
   });

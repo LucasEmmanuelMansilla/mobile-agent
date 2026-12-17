@@ -14,7 +14,8 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * The agent's voice: TextToSpeech in Rioplatense Spanish when available, on the accessibility
+ * The system voice, Baqueano's fallback when the neural voice fails: TextToSpeech in
+ * Rioplatense Spanish when available, on the accessibility
  * audio stream, ducking other audio while it talks. Utterances sent before the engine is ready
  * are queued and spoken once it is.
  */
@@ -99,11 +100,15 @@ internal class Speech(context: Context) {
     speakNow(text, interrupt, then)
   }
 
+  /** Stops talking; everyone waiting for a line to finish is told it is over. */
   fun stop() {
-    synchronized(pending) { pending.clear() }
+    val waiting = synchronized(pending) {
+      pending.mapNotNull { it.third }.also { pending.clear() }
+    } + whenDone.values.toList()
     whenDone.clear()
     tts.stop()
     audio.abandonAudioFocusRequest(focus)
+    waiting.forEach { it() }
   }
 
   fun shutdown() {

@@ -1,5 +1,5 @@
 import { simulateReadableStream } from 'ai';
-import { MockEmbeddingModelV4, MockLanguageModelV4 } from 'ai/test';
+import { MockEmbeddingModelV4, MockLanguageModelV4, MockSpeechModelV4 } from 'ai/test';
 import { describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
@@ -54,8 +54,31 @@ function streamingModel(deltas: string[]) {
   });
 }
 
+/** A WAV header (RIFF....WAVE) is enough for the SDK to tell the media type. */
+const WAV = new Uint8Array([...Buffer.from('RIFF'), 36, 0, 0, 0, ...Buffer.from('WAVEfmt ')]);
+
+type SpeechCall = Parameters<MockSpeechModelV4['doGenerate']>[0];
+
+/** A voice model that records what it was asked to say (the mock does not). */
+function speechModel(fail = false) {
+  const calls: SpeechCall[] = [];
+  const model = new MockSpeechModelV4({
+    doGenerate: async (options) => {
+      calls.push(options);
+      if (fail) throw new Error('voice provider down');
+      return {
+        audio: WAV,
+        warnings: [],
+        response: { timestamp: new Date(NOW), modelId: 'tts', headers: {} },
+      };
+    },
+  });
+  return Object.assign(model, { calls });
+}
+
 interface SetupOptions {
   model?: MockLanguageModelV4;
+  speaker?: ReturnType<typeof speechModel>;
   env?: Record<string, string>;
 }
 
@@ -71,16 +94,17 @@ async function setup(options: SetupOptions = {}) {
       warnings: [],
     }),
   });
+  const speaker = options.speaker ?? speechModel();
   const logs: [string, Record<string, unknown>][] = [];
   const app = createApp({
     log: (event, details) => logs.push([event, details]),
     store,
     clock,
     config: loadConfig({ DAILY_TOKEN_LIMIT: '1000', REQUESTS_PER_MINUTE: '5', ...options.env }),
-    models: { language: () => model, embedding: () => embedder },
+    models: { language: () => model, embedding: () => embedder, speech: () => speaker },
   });
   await createInvitation(store, { code: 'BAQ-GOOD', maxUses: 5 });
-  return { app, clock, store, model, embedder, logs };
+  return { app, clock, store, model, embedder, speaker, logs };
 }
 
 type App = Awaited<ReturnType<typeof setup>>['app'];
@@ -386,5 +410,53 @@ describe('POST /v1/embed', () => {
     await store.incrBy(`quota:${deviceKey}:${quota.day}`, 1000);
     const res = await post(app, '/v1/embed', { values: ['hola'] }, token);
     expect([res.status, await res.json()]).toEqual([429, { error: 'quota_exceeded' }]);
+  });
+});
+
+describe('POST /v1/speech', () => {
+  it('says the text with the configured voice and style, as base64 audio', async () => {
+    const { app, speaker } = await setup({ env: { VOICE_NAME: 'Kore' } });
+    const token = await redeem(app);
+    const res = await post(app, '/v1/speech', { text: 'Listo, ya abrí WhatsApp.' }, token);
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { audio: string; mediaType: string };
+    expect(Buffer.from(body.audio, 'base64')).toEqual(Buffer.from(WAV));
+    expect(body.mediaType).toBe('audio/wav');
+    const call = speaker.calls[0];
+    expect(call?.text).toBe('Listo, ya abrí WhatsApp.');
+    expect(call?.voice).toBe('Kore');
+    expect(call?.instructions).toMatch(/rioplatense/i);
+  });
+
+  it('charges the spoken characters to the daily quota', async () => {
+    const { app } = await setup();
+    const token = await redeem(app);
+    await post(app, '/v1/speech', { text: 'Hola' }, token);
+    const quota = (await (
+      await app.request('/v1/quota', { headers: { authorization: `Bearer ${token}` } })
+    ).json()) as {
+      usedTokens: number;
+    };
+    expect(quota.usedTokens).toBe(4);
+  });
+
+  it('needs a device token, a valid text and quota left', async () => {
+    const { app } = await setup({ env: { DAILY_TOKEN_LIMIT: '3' } });
+    expect((await post(app, '/v1/speech', { text: 'Hola' })).status).toBe(401);
+    const token = await redeem(app);
+    expect((await post(app, '/v1/speech', { text: '' }, token)).status).toBe(400);
+    await post(app, '/v1/speech', { text: 'Hola' }, token);
+    const over = await post(app, '/v1/speech', { text: 'Hola' }, token);
+    expect([over.status, await over.json()]).toEqual([429, { error: 'quota_exceeded' }]);
+  });
+
+  it('reports a failing voice provider without logging what was to be said', async () => {
+    const { app, logs } = await setup({ speaker: speechModel(true) });
+    const token = await redeem(app);
+    const res = await post(app, '/v1/speech', { text: 'Juan te escribió: llego tarde' }, token);
+    expect([res.status, await res.json()]).toEqual([502, { error: 'upstream_error' }]);
+    expect(logs.map(([event]) => event)).toEqual(['speech_failed']);
+    expect(JSON.stringify(logs)).not.toContain('Juan');
   });
 });

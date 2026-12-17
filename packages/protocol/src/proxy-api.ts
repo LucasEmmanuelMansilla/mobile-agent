@@ -10,6 +10,8 @@ export const MAX_MESSAGES = 40;
 export const MAX_TEXT_CHARS = 60_000;
 export const MAX_EMBED_VALUES = 64;
 export const MAX_EMBED_CHARS = 8_000;
+/** One spoken reply: a sentence or two, sometimes a read message. */
+export const MAX_SPEECH_CHARS = 600;
 
 /** Logical model tiers; the proxy maps each one to a concrete model. */
 export const languageTiers = ['fast', 'smart', 'vision'] as const;
@@ -101,6 +103,19 @@ export type EmbedRequest = z.infer<typeof embedRequestSchema>;
 export interface EmbedResponse {
   embeddings: number[][];
   usage: { tokens: number };
+}
+
+/** Text to say out loud with the neural voice (voice and style are the proxy's choice). */
+export const speechRequestSchema = z.strictObject({
+  text: z.string().trim().min(1).max(MAX_SPEECH_CHARS),
+});
+export type SpeechRequest = z.infer<typeof speechRequestSchema>;
+
+export interface SpeechResponse {
+  /** The audio file, base64 encoded. */
+  audio: string;
+  /** IANA media type of `audio`, e.g. audio/wav or audio/mpeg. */
+  mediaType: string;
 }
 
 export interface QuotaResponse {

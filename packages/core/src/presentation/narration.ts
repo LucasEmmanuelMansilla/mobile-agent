@@ -2,18 +2,19 @@ import type { AgentState } from '../engine/types';
 import type { SpeechPort, Utterance } from '../ports/types';
 
 /**
- * How much the agent talks. minimal: acknowledgement, results and errors; normal: also what it
- * is about to do and changes of approach; detailed: reserved for more running commentary.
+ * Baqueano talks like a person helping, not like a log: a short acknowledgement when it gets
+ * the order, silence while it works, and the ending (result, failure or stop) is said by the
+ * conversation (see `closingLine`), followed by "¿Necesitás algo más?".
  */
-export type NarrationLevel = 'minimal' | 'normal' | 'detailed';
 
-const say = (text: string, priority: Utterance['priority'] = 'normal', interrupt = false) => ({
-  text,
-  priority,
-  interrupt,
-});
+/** Short ways to say "on it"; varied from one order to the next. */
+export const ACKNOWLEDGEMENTS = ['Dale.', 'Ya va.', 'Ahora lo hago.', 'Ahí va.'] as const;
 
-const chatty = (level: NarrationLevel) => level !== 'minimal';
+/** Said once when a task is taking a while (about 15 seconds at this step). */
+export const STILL_WORKING = 'Sigo, ya casi.';
+const STILL_WORKING_AT_STEP = 4;
+
+const say = (text: string, interrupt = false): Utterance => ({ text, priority: 'high', interrupt });
 
 /** Internal failure reasons → what to tell the owner. The model's own reasons are Spanish. */
 const FAILURES: [RegExp, string][] = [
@@ -40,46 +41,56 @@ function explainFailure(reason: string): string {
 export function narrationFor(
   previous: AgentState | undefined,
   next: AgentState,
-  level: NarrationLevel,
+  acknowledgement: string = ACKNOWLEDGEMENTS[0],
 ): Utterance | undefined {
   switch (next.phase) {
     case 'planning':
-      return previous?.phase === 'planning' ? undefined : say('Dale.');
-    case 'acting': {
-      const thought = next.decision.thought.trim();
-      if (!chatty(level) || !thought || previous?.phase === 'acting') return undefined;
-      return say(thought);
-    }
-    case 'replanning':
-      // After a "no" the owner already knows; anything else is worth a short heads-up.
-      if (!chatty(level) || next.reason.startsWith('User rejected')) return undefined;
-      return say('No salió como esperaba. Pruebo de otra forma.');
+      return previous?.phase === 'planning' ? undefined : say(acknowledgement);
+    case 'acting':
+      return next.steps === STILL_WORKING_AT_STEP && previous?.phase !== 'acting'
+        ? say(STILL_WORKING)
+        : undefined;
     case 'paused':
       return say('En pausa.');
-    case 'done':
-      return say(next.reply ?? `Listo. ${next.summary}`, 'high');
     case 'deciding': {
       // A `say` lands in the history: speak it the first time it shows up.
       const latest = next.history.at(-1);
       const before = previous && 'history' in previous ? previous.history.length : 0;
       if (latest?.action.kind !== 'say' || next.history.length <= before) return undefined;
-      return say(latest.action.text, 'high');
+      return say(latest.action.text);
     }
-    case 'failed':
-      return say(explainFailure(next.reason), 'high');
-    case 'aborted':
-      return say('Frené.', 'high', true);
     default:
       return undefined;
   }
 }
 
-/** Adapter for the runtime's `onTransition`: speaks every transition worth saying. */
-export function narrate(speech: SpeechPort, level: NarrationLevel): (state: AgentState) => void {
+/** The last thing said about a run: the result, why it failed, or that it stopped. */
+export function closingLine(state: AgentState): string | undefined {
+  switch (state.phase) {
+    case 'done':
+      if (state.reply) return state.reply;
+      return state.summary === 'Nothing to do'
+        ? 'Ya estaba hecho, no tuve que tocar nada.'
+        : state.summary;
+    case 'failed':
+      return explainFailure(state.reason);
+    case 'aborted':
+      return 'Frené.';
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Adapter for the runtime's `onTransition`: speaks every transition worth saying. `order`
+ * picks the acknowledgement, so consecutive orders do not all start with the same word.
+ */
+export function narrate(speech: SpeechPort, order = 0): (state: AgentState) => void {
+  const acknowledgement = ACKNOWLEDGEMENTS[order % ACKNOWLEDGEMENTS.length];
   let previous: AgentState | undefined;
   return (state) => {
-    const utterance = narrationFor(previous, state, level);
+    const utterance = narrationFor(previous, state, acknowledgement);
     previous = state;
-    if (utterance) speech.speak(utterance);
+    if (utterance) void speech.speak(utterance);
   };
 }

@@ -13,6 +13,8 @@ export {
   type QuotaResponse,
   type RedeemRequest,
   type RedeemResponse,
+  type SpeechRequest,
+  type SpeechResponse,
   type TokenUsage,
   embedRequestSchema,
   generateRequestSchema,
@@ -20,6 +22,8 @@ export {
   MAX_EMBED_CHARS,
   MAX_EMBED_VALUES,
   MAX_MESSAGES,
+  MAX_SPEECH_CHARS,
   MAX_TEXT_CHARS,
   redeemRequestSchema,
+  speechRequestSchema,
 } from './proxy-api';

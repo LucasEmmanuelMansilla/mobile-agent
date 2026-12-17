@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   embedRequestSchema,
+  MAX_SPEECH_CHARS,
+  speechRequestSchema,
   generateRequestSchema,
   MAX_EMBED_VALUES,
   MAX_MESSAGES,
@@ -107,5 +109,17 @@ describe('embedRequestSchema', () => {
     expect(embedRequestSchema.safeParse({ values: [''] }).success).toBe(false);
     const tooMany = Array.from({ length: MAX_EMBED_VALUES + 1 }, () => 'a');
     expect(embedRequestSchema.safeParse({ values: tooMany }).success).toBe(false);
+  });
+});
+
+describe('speechRequestSchema', () => {
+  it('accepts one non-blank text up to MAX_SPEECH_CHARS', () => {
+    expect(speechRequestSchema.safeParse({ text: 'Listo, ya abrí WhatsApp.' }).success).toBe(true);
+    expect(speechRequestSchema.safeParse({ text: '' }).success).toBe(false);
+    expect(speechRequestSchema.safeParse({ text: '   ' }).success).toBe(false);
+    expect(speechRequestSchema.safeParse({ text: 'a'.repeat(MAX_SPEECH_CHARS + 1) }).success).toBe(
+      false,
+    );
+    expect(speechRequestSchema.safeParse({ text: 'hola', voice: 'Kore' }).success).toBe(false);
   });
 });

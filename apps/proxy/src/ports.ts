@@ -1,5 +1,5 @@
 import type { LanguageTier } from '@baqueano/protocol';
-import type { EmbeddingModel, LanguageModel } from 'ai';
+import type { EmbeddingModel, LanguageModel, SpeechModel } from 'ai';
 
 /** Milliseconds since the epoch. Injected so limits and expirations are testable. */
 export interface Clock {
@@ -21,4 +21,5 @@ export interface KeyValueStore {
 export interface ModelProvider {
   language(tier: LanguageTier): LanguageModel;
   embedding(): EmbeddingModel;
+  speech(): SpeechModel;
 }

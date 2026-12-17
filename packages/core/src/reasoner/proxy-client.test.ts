@@ -132,3 +132,25 @@ describe('ProxyClient.embed and quota', () => {
     expect(calls[0]).toMatchObject({ method: 'GET', url: `${BASE}/v1/quota` });
   });
 });
+
+describe('ProxyClient.speech', () => {
+  it('asks the proxy to say a text and returns the audio', async () => {
+    const audio = { audio: 'UklGRg==', mediaType: 'audio/wav' };
+    const { fetch, calls } = fakeFetch({ status: 200, body: audio });
+    expect(await client(fetch).speech('Listo, ya abrí WhatsApp.')).toEqual(audio);
+    expect(calls[0]).toMatchObject({
+      url: `${BASE}/v1/speech`,
+      method: 'POST',
+      headers: { authorization: 'Bearer tok' },
+      body: { text: 'Listo, ya abrí WhatsApp.' },
+    });
+  });
+
+  it('surfaces a failing voice as a proxy error', async () => {
+    const { fetch } = fakeFetch({ status: 502, body: { error: 'upstream_error' } });
+    const error = await client(fetch)
+      .speech('Hola')
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 'upstream_error', status: 502 });
+  });
+});
