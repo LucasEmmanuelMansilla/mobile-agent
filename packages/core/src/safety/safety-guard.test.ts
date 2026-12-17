@@ -44,6 +44,15 @@ describe('assessDecision: irreversible verbs on the target', () => {
     ['Finalizar compra'],
     ['Checkout'],
     ['Place order'],
+    // Managing apps: seen on the phone when "cerrá la app" drifted into App info.
+    ['Forzar detención'],
+    ['Force stop'],
+    ['Desinstalar'],
+    ['Uninstall'],
+    ['Borrar almacenamiento'],
+    ['Clear storage'],
+    ['Clear data'],
+    ['Clear cache'],
   ])('flags a tap on "%s"', (label) => {
     const snap = snapshot('com.mercadolibre', [button(1, label)]);
     const result = assessDecision(tapOn(1), snap);
@@ -98,6 +107,17 @@ describe('assessDecision: context', () => {
     const snap = snapshot('com.android.settings', [button(1, 'Display')]);
     const result = assessDecision(decide({ kind: 'tap', target: { index: 1 } }, true), snap);
     expect(result).toEqual({ irreversible: true, reasons: ['declared irreversible by the model'] });
+  });
+
+  it('never asks before talking to the owner, even inside a sensitive app', () => {
+    const bank = snapshot('ar.com.santander.rio.mbanking', [button(1, 'Ver saldo')]);
+    for (const action of [
+      { kind: 'answer', text: 'x' },
+      { kind: 'say', text: 'x' },
+      { kind: 'askUser', text: '¿x?' },
+    ] as const) {
+      expect(isIrreversible(decide(action), bank)).toBe(false);
+    }
   });
 
   it('asks for confirmation for any device action inside a sensitive app', () => {

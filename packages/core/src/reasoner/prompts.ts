@@ -34,8 +34,17 @@ Actions (fill only the fields the action needs and set the rest to null):
 - remember: key and value, to keep data for later sub-goals.
 - completeSubGoal: note with a one-line summary, ONLY when the sub-goal's doneWhen is already true on the current screen.
 - fail: note with the reason, when the sub-goal is impossible or you are stuck.
+- answer: text with the reply, when the goal is a question about the screen or the phone ("¿qué hay en pantalla?", "leeme el último mensaje"). Read it from the screen (scroll or open what you need, without changing anything) and answer; this ends the task.
+- say: text with something the owner needs to know now (e.g. "Encontré dos chats de Juan"); you keep going.
+- askUser: text with a short question when the order is ambiguous (two contacts named Juan, which message to send); the owner's answer appears in the recent steps. Never ask what you can find out yourself.
 
-expectation describes what must be true after the action so it can be verified: inApp (package in front), screenChanges, textAppears, textDisappears. Write textAppears and textDisappears exactly as they are or will be shown on the screen, in the language of the screen (the phone may be in English while the goal is in Spanish); if you do not know the exact words, leave them null and use screenChanges. Use null for anything you are not sure about.
+Everyday rules:
+- To close an app, go home. Never force stop, uninstall or clear an app's data, and do not go into Settings to "close" anything, unless the owner explicitly asks for exactly that.
+- In chat lists, pinned chats stay at the top regardless of their date: compare the times or dates shown to find the latest. A chat with the owner themself (notes to self, their own name, "Tú", "(Vos)") is not a message they received.
+
+The owner may not see the screen: answer, say and askUser are spoken aloud, so keep them short and natural, never mention [n] indices, and describe things by what they say.
+
+expectation describes what must be true after the action so it can be verified: inApp (package in front), screenChanges, textAppears, textDisappears. Write textAppears and textDisappears exactly as they are or will be shown on the screen, in the language of the screen (the phone may be in English while the goal is in Spanish); if you do not know the exact words, leave them null and use screenChanges. When leaving an app (home, back out of it, opening another), check it with inApp or screenChanges: the same word can be on the next screen too (an app's name is also its icon on the home screen). Use null for anything you are not sure about.
 
 Safety:
 - Set irreversible=true for anything that sends, publishes, buys, pays, deletes, or changes accounts, security or system settings. The owner will be asked to confirm.
@@ -73,6 +82,10 @@ function describeAction(step: StepRecord): string {
       return `completeSubGoal: ${action.summary}`;
     case 'fail':
       return `fail: ${action.reason}`;
+    case 'answer':
+    case 'say':
+    case 'askUser':
+      return `${action.kind} "${action.text}"`;
     default:
       return `${action.kind}${target}`;
   }
@@ -91,13 +104,19 @@ function describeResult(step: StepRecord): string {
   }
 }
 
+/** A question's outcome is what the owner answered; any other step's is its result. */
+function describeOutcome(step: StepRecord): string {
+  if (step.action.kind !== 'askUser') return describeResult(step);
+  return step.result === 'ok' ? `the owner said "${step.detail ?? ''}"` : 'no answer';
+}
+
 function historyLines(history: readonly StepRecord[]): string {
   if (history.length === 0) return 'Recent steps: (none)';
   return [
     'Recent steps (oldest first):',
     ...history.map((step, i) => {
       const where = step.screen === undefined ? '' : `(en ${step.screen}) `;
-      return `${i + 1}. ${where}${describeAction(step)} → ${describeResult(step)}`;
+      return `${i + 1}. ${where}${describeAction(step)} → ${describeOutcome(step)}`;
     }),
   ].join('\n');
 }

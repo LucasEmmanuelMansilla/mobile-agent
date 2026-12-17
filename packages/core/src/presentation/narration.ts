@@ -57,7 +57,14 @@ export function narrationFor(
     case 'paused':
       return say('En pausa.');
     case 'done':
-      return say(`Listo. ${next.summary}`, 'high');
+      return say(next.reply ?? `Listo. ${next.summary}`, 'high');
+    case 'deciding': {
+      // A `say` lands in the history: speak it the first time it shows up.
+      const latest = next.history.at(-1);
+      const before = previous && 'history' in previous ? previous.history.length : 0;
+      if (latest?.action.kind !== 'say' || next.history.length <= before) return undefined;
+      return say(latest.action.text, 'high');
+    }
     case 'failed':
       return say(explainFailure(next.reason), 'high');
     case 'aborted':

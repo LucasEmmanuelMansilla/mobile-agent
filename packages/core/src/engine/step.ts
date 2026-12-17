@@ -163,6 +163,16 @@ export function createStep(config: EngineConfig) {
       }
       case 'fail':
         return fail(action.reason);
+      case 'answer':
+        return stay({ phase: 'done', summary: action.text, reply: action.text });
+      case 'say':
+        // The narrator speaks it from the history; the agent keeps deciding on this screen.
+        return requestDecision(record(next, decision, snapshot, 'ok'), snapshot);
+      case 'askUser':
+        return go(
+          { phase: 'askingUser', snapshot, decision, ...next },
+          { type: 'AskUser', question: action.text },
+        );
       case 'remember':
         return requestDecision(
           {
@@ -243,6 +253,15 @@ export function createStep(config: EngineConfig) {
         return event.type === 'DecisionMade'
           ? onDecision(contextOf(state), state.snapshot, event.decision)
           : stay(state);
+
+      case 'askingUser': {
+        if (event.type !== 'UserAnswered') return stay(state);
+        const answer = event.answer?.trim();
+        const answered = answer
+          ? record(contextOf(state), state.decision, state.snapshot, 'ok', answer)
+          : record(contextOf(state), state.decision, state.snapshot, 'unverified', 'no answer');
+        return requestDecision(answered, state.snapshot);
+      }
 
       case 'awaitingConfirmation': {
         const ctx = contextOf(state);

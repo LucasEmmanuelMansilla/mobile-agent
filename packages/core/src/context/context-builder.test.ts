@@ -101,6 +101,15 @@ describe('buildContext', () => {
       expect(buildContext(snap)).toContain('[1] LinearLayout "Marca" (clickable)');
     });
 
+    it('keeps a whole message by default, so the agent can read it out loud', () => {
+      const message = 'Hola, ¿cómo andás? '.repeat(13).trim(); // ~250 characters
+      const snap = snapshot('com.whatsapp', [
+        { index: 1, role: 'ViewGroup', flags: { longClickable: true } },
+        { index: 2, parent: 1, role: 'TextView', text: message },
+      ]);
+      expect(buildContext(snap)).toContain(`"${message}"`);
+    });
+
     it('truncates long labels', () => {
       const snap = snapshot('com.whatsapp', [
         { index: 1, role: 'TextView', text: 'a'.repeat(200), flags: clickable },

@@ -36,6 +36,8 @@ export type AgentState =
   | ({ phase: 'deciding'; snapshot: UiSnapshot } & RunContext)
   | ({ phase: 'awaitingConfirmation'; snapshot: UiSnapshot; decision: Decision } & RunContext)
   | ({ phase: 'paused'; snapshot: UiSnapshot; decision: Decision } & RunContext)
+  /** Waiting for the owner's answer to an askUser question. */
+  | ({ phase: 'askingUser'; snapshot: UiSnapshot; decision: Decision } & RunContext)
   | ({ phase: 'acting'; snapshot: UiSnapshot; decision: Decision } & RunContext)
   | ({
       phase: 'verifying';
@@ -45,7 +47,8 @@ export type AgentState =
     } & RunContext)
   /** Plans again from `snapshot`; without one it captures the screen first. */
   | ({ phase: 'replanning'; reason: string; snapshot?: UiSnapshot } & RunContext)
-  | { phase: 'done'; summary: string }
+  /** `reply` is set when the task was a question: it is what the owner should hear. */
+  | { phase: 'done'; summary: string; reply?: string }
   | { phase: 'failed'; reason: string }
   | { phase: 'aborted' };
 
@@ -65,6 +68,8 @@ export type AgentEvent =
   | { type: 'PauseRequested' }
   | { type: 'Resumed' }
   | { type: 'KillSwitch' }
+  /** The owner's answer to an askUser question; null on silence or no microphone. */
+  | { type: 'UserAnswered'; answer: string | null }
   | { type: 'Error'; message: string };
 
 /** Side effects the runtime must perform; each one eventually feeds an event back. */
@@ -89,6 +94,7 @@ export type AgentEffect =
     }
   | { type: 'AskConfirmation'; decision: Decision }
   | { type: 'Act'; action: DeviceAction }
+  | { type: 'AskUser'; question: string }
   | { type: 'Verify'; before: UiSnapshot; after: UiSnapshot; expectation: Expectation };
 
 export type Transition = { state: AgentState; effects: AgentEffect[] };

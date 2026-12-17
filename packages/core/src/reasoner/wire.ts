@@ -31,6 +31,9 @@ const actionKinds = [
   'remember',
   'completeSubGoal',
   'fail',
+  'answer',
+  'say',
+  'askUser',
 ] as const;
 
 const decisionOutput = z.strictObject({
@@ -138,6 +141,10 @@ function toAction(a: RawAction): Result<AgentAction, string> {
         : missing(a.kind, 'note');
     case 'fail':
       return filled(a.note) ? ok({ kind: 'fail', reason: a.note }) : missing(a.kind, 'note');
+    case 'answer':
+    case 'say':
+    case 'askUser':
+      return filled(a.text) ? ok({ kind: a.kind, text: a.text.trim() }) : missing(a.kind, 'text');
   }
 }
 

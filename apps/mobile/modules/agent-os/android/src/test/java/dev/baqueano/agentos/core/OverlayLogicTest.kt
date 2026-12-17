@@ -33,6 +33,7 @@ class StatusTextTest {
   fun `describes each phase in rioplatense Spanish`() {
     assertEquals("Planificando…", StatusText.of(view("planning")))
     assertEquals("Mirando la pantalla", StatusText.of(view("observing")))
+    assertEquals("Esperando tu respuesta", StatusText.of(view("askingUser")))
     assertEquals("Pensando…", StatusText.of(view("deciding")))
     assertEquals("Verificando", StatusText.of(view("verifying")))
     assertEquals("Replanificando…", StatusText.of(view("replanning")))

@@ -264,6 +264,82 @@ describe('engine step: happy path', () => {
   });
 });
 
+describe('engine step: talking with the owner', () => {
+  const deciding: AgentState = { phase: 'deciding', snapshot: screenA, ...ctx() };
+
+  it('answer ends the task with the reply, without touching the phone', () => {
+    const answer = decide({ kind: 'answer', text: 'Estás en Ajustes. Ves Display y Batería.' });
+    expect(step(deciding, { type: 'DecisionMade', decision: answer })).toEqual({
+      state: {
+        phase: 'done',
+        summary: 'Estás en Ajustes. Ves Display y Batería.',
+        reply: 'Estás en Ajustes. Ves Display y Batería.',
+      },
+      effects: [],
+    });
+  });
+
+  it('say records what was said and keeps deciding on the same screen', () => {
+    const say = decide({ kind: 'say', text: 'Encontré dos Juan.' });
+    const { state, effects } = step(deciding, { type: 'DecisionMade', decision: say });
+    const history: StepRecord[] = [{ thought: 'Toco Display', action: say.action, result: 'ok' }];
+    expect(state).toEqual({ phase: 'deciding', snapshot: screenA, ...ctx({ steps: 1, history }) });
+    expect(effects).toEqual([
+      {
+        type: 'RequestDecision',
+        goal: GOAL,
+        subGoal: plan.subGoals[0],
+        snapshot: screenA,
+        memory: {},
+        history,
+      },
+    ]);
+  });
+
+  it('askUser asks and waits; the answer goes to the history and the agent decides again', () => {
+    const ask = decide({ kind: 'askUser', text: '¿A cuál Juan, al del trabajo o a tu primo?' });
+    const asking = step(deciding, { type: 'DecisionMade', decision: ask });
+    expect(asking).toEqual({
+      state: {
+        phase: 'askingUser',
+        snapshot: screenA,
+        decision: ask,
+        ...ctx({ steps: 1 }),
+      },
+      effects: [{ type: 'AskUser', question: '¿A cuál Juan, al del trabajo o a tu primo?' }],
+    });
+
+    const answered = step(asking.state, { type: 'UserAnswered', answer: 'al del trabajo' });
+    const history: StepRecord[] = [
+      { thought: 'Toco Display', action: ask.action, result: 'ok', detail: 'al del trabajo' },
+    ];
+    expect(answered.state).toEqual({
+      phase: 'deciding',
+      snapshot: screenA,
+      ...ctx({ steps: 1, history }),
+    });
+    expect(answered.effects[0]).toMatchObject({ type: 'RequestDecision', history });
+  });
+
+  it('silence after a question is recorded as no answer', () => {
+    const ask = decide({ kind: 'askUser', text: '¿A cuál Juan?' });
+    const asking = step(deciding, { type: 'DecisionMade', decision: ask }).state;
+    const { state } = step(asking, { type: 'UserAnswered', answer: null });
+    expect('history' in state && state.history[0]).toEqual({
+      thought: 'Toco Display',
+      action: ask.action,
+      result: 'unverified',
+      detail: 'no answer',
+    });
+  });
+
+  it('ignores other events while waiting for the answer', () => {
+    const ask = decide({ kind: 'askUser', text: '¿?' });
+    const asking = step(deciding, { type: 'DecisionMade', decision: ask }).state;
+    expect(step(asking, { type: 'Verified', met: true })).toEqual({ state: asking, effects: [] });
+  });
+});
+
 describe('engine step: bookkeeping actions', () => {
   it('remember stores the value and asks again on the same screen', () => {
     const remember = decide({ kind: 'remember', key: 'precio1', value: '$ 55.155' });

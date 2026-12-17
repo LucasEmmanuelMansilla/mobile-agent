@@ -128,6 +128,54 @@ describe('decisionPrompt', () => {
     expect(system).toMatch(/first person/i);
   });
 
+  it('tells questions from tasks and lets the model talk to the owner', () => {
+    const { system } = decisionPrompt(request);
+    // A question about the screen is answered, not acted upon.
+    expect(system).toMatch(/answer: .*question/i);
+    expect(system).toMatch(/askUser: .*ambiguous/i);
+    expect(system).toMatch(/say: /);
+    // Replies are heard, not read.
+    expect(system).toMatch(/spoken/i);
+  });
+
+  it('shows what the owner answered in the recent steps', () => {
+    const { user } = decisionPrompt({
+      ...request,
+      history: [
+        {
+          thought: 'Pregunto',
+          action: { kind: 'askUser', text: '¿A cuál Juan?' },
+          result: 'ok',
+          detail: 'al del trabajo',
+        },
+        {
+          thought: 'Pregunto',
+          action: { kind: 'askUser', text: '¿Le mando audio?' },
+          result: 'unverified',
+          detail: 'no answer',
+        },
+      ],
+    });
+    expect(user).toContain('1. askUser "¿A cuál Juan?" → the owner said "al del trabajo"');
+    expect(user).toContain('2. askUser "¿Le mando audio?" → no answer');
+  });
+
+  it('closes apps by going home, never by stopping them in Settings', () => {
+    const { system } = decisionPrompt(request);
+    expect(system).toMatch(/close an app.*home/i);
+    expect(system).toMatch(/never force stop/i);
+  });
+
+  it('knows chat lists put pinned chats on top and that a chat with yourself is not received', () => {
+    const { system } = decisionPrompt(request);
+    expect(system).toMatch(/pinned.*regardless of (their )?date/i);
+    expect(system).toMatch(/chat with the owner themself/i);
+  });
+
+  it('checks leaving an app by the app, not by a word that may also be on the next screen', () => {
+    expect(decisionPrompt(request).system).toMatch(/leav.*app.*inApp or screenChanges/i);
+  });
+
   it('reminds the model it can open any app without an icon on screen', () => {
     // Evals: the model gave up on the launcher because "there is no Settings icon".
     expect(decisionPrompt(request).system).toMatch(/launchApp.*no icon/i);

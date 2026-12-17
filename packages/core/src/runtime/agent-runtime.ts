@@ -11,6 +11,7 @@ import type {
   ActuationPort,
   ClockPort,
   ConfirmationPort,
+  DialogPort,
   PerceptionPort,
   PlanRequest,
   ReasonerPort,
@@ -24,6 +25,8 @@ export type RuntimePorts = {
   reasoner: ReasonerPort;
   confirmation: ConfirmationPort;
   clock: ClockPort;
+  /** Spoken questions (askUser). Without it, questions get no answer. */
+  dialog?: DialogPort;
 };
 
 export type RuntimeOptions = {
@@ -147,6 +150,14 @@ export class AgentRuntime {
           history: effect.history,
         });
         return { type: 'DecisionMade', decision };
+      }
+
+      case 'AskUser': {
+        // No dialog or no microphone: the agent decides without an answer.
+        const answer = await (this.ports.dialog?.ask(effect.question) ?? Promise.resolve(null))
+          .then((heard) => heard ?? null)
+          .catch(() => null);
+        return { type: 'UserAnswered', answer };
       }
 
       case 'AskConfirmation': {

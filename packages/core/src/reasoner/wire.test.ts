@@ -133,6 +133,18 @@ describe('toDecision', () => {
       { kind: 'fail', note: 'No encuentro la opción' },
       { kind: 'fail', reason: 'No encuentro la opción' },
     ],
+    [
+      { kind: 'answer', text: 'Estás en Ajustes' },
+      { kind: 'answer', text: 'Estás en Ajustes' },
+    ],
+    [
+      { kind: 'say', text: 'Encontré dos Juan' },
+      { kind: 'say', text: 'Encontré dos Juan' },
+    ],
+    [
+      { kind: 'askUser', text: '¿A cuál Juan?' },
+      { kind: 'askUser', text: '¿A cuál Juan?' },
+    ],
   ])('maps %o', (action, expected) => {
     const result = toDecision(raw(action));
     expect(result.ok && result.value.action).toEqual(expected);
@@ -147,6 +159,9 @@ describe('toDecision', () => {
     [{ kind: 'remember', key: 'k' }, /value/],
     [{ kind: 'completeSubGoal' }, /note/],
     [{ kind: 'fail', note: '' }, /note/],
+    [{ kind: 'answer' }, /text/],
+    [{ kind: 'say', text: '  ' }, /text/],
+    [{ kind: 'askUser' }, /text/],
   ])('rejects %o when a required field is missing', (action, message) => {
     const result = toDecision(raw(action));
     expect(result.ok).toBe(false);

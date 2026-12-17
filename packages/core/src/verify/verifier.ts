@@ -114,7 +114,10 @@ export function verify(
     return failure('TextNotFound', `Expected text not on screen: "${textAppears}"`);
   }
 
-  if (textDisappears && containsText(after, textDisappears)) {
+  // Text belongs to its app: once that app is gone, so is the text, even if the new screen
+  // happens to show the same word (the launcher's "WhatsApp" icon after leaving WhatsApp).
+  const leftTheApp = after.packageName !== before.packageName;
+  if (textDisappears && !leftTheApp && containsText(after, textDisappears)) {
     return failure('TextStillPresent', `Text still on screen: "${textDisappears}"`);
   }
 

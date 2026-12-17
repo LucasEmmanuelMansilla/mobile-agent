@@ -43,6 +43,8 @@ export function startAgentRun(goal: string, options: AgentRunOptions = {}): Agen
         },
       },
       clock: nativeClock,
+      // askUser: the same spoken question and answer as confirmations.
+      dialog: nativeDialog,
     },
     {
       settleMs: 1200,

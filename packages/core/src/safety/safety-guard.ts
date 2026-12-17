@@ -45,6 +45,12 @@ const IRREVERSIBLE_VERBS = new RegExp(
       'call',
       'checkout',
       'place order',
+      // Managing apps: never part of "closing" an app.
+      'forzar detencion',
+      'force stop',
+      'desinstalar',
+      'uninstall',
+      'clear (?:storage|data|cache)',
     ].join('|') +
     ')\\b',
 );
@@ -118,7 +124,14 @@ export function assessDecision(
 
   if (decision.irreversible) reasons.push('declared irreversible by the model');
 
-  const isDeviceAction = !['remember', 'completeSubGoal', 'fail'].includes(action.kind);
+  const isDeviceAction = ![
+    'remember',
+    'completeSubGoal',
+    'fail',
+    'answer',
+    'say',
+    'askUser',
+  ].includes(action.kind);
   if (isDeviceAction && isSensitive(snapshot.packageName)) {
     reasons.push(`sensitive app: ${snapshot.packageName}`);
   }

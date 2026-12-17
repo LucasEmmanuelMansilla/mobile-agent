@@ -7,7 +7,8 @@ export type ContextOptions = {
   maxLabelLength?: number;
 };
 
-const DEFAULT_MAX_LABEL = 80;
+// Long enough for a whole chat message: reading it aloud is a core task (A1).
+const DEFAULT_MAX_LABEL = 300;
 const SEPARATOR = ' · ';
 const MASK = '•••';
 

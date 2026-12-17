@@ -145,6 +145,15 @@ describe('verify', () => {
     });
   });
 
+  it('counts text as gone once the app it belonged to is gone', () => {
+    // "Cerrá la app": home leaves WhatsApp, but the launcher shows a "WhatsApp" icon.
+    const chats = snapshot('com.whatsapp', [{ index: 1, role: 'TextView', text: 'WhatsApp' }]);
+    const home = snapshot('com.motorola.launcher3', [
+      { index: 1, role: 'TextView', text: 'WhatsApp', flags: { clickable: true } },
+    ]);
+    expect(verify(chats, home, { textDisappears: 'WhatsApp' })).toEqual({ met: true });
+  });
+
   it('reports WrongScreen when the action left the expected app', () => {
     expect(
       verify(settings([displayRow]), snapshot('com.whatsapp', [displayRow]), {

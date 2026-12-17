@@ -40,6 +40,7 @@ object StatusText {
       "verifying" -> "Verificando"
       "replanning" -> "Replanificando…"
       "awaitingConfirmation" -> "Esperando tu confirmación"
+      "askingUser" -> "Esperando tu respuesta"
       "paused" -> "En pausa"
       "done" -> view.detail?.let { "Listo: $it" } ?: "Listo"
       "failed" -> "Falló: ${view.detail ?: "error"}"

@@ -183,6 +183,49 @@ describe('AgentRuntime', () => {
     });
   });
 
+  it('asks the owner through the dialog port and hands the answer to the next decision', async () => {
+    const ask = decision({ kind: 'askUser', text: '¿A cuál Juan?' });
+    const { reasoner, ports } = setup([off], [plan], [ask, complete]);
+    const asked: string[] = [];
+    const final = await new AgentRuntime({
+      ...ports,
+      dialog: {
+        ask: (question) => {
+          asked.push(question);
+          return Promise.resolve('al del trabajo');
+        },
+        cancel: () => undefined,
+      },
+    }).run(GOAL);
+
+    expect(final.phase).toBe('done');
+    expect(asked).toEqual(['¿A cuál Juan?']);
+    expect(reasoner.decisionRequests[1]?.history.at(-1)).toMatchObject({
+      action: { kind: 'askUser' },
+      result: 'ok',
+      detail: 'al del trabajo',
+    });
+  });
+
+  it('without a dialog port (or with a broken one) a question gets no answer', async () => {
+    const ask = decision({ kind: 'askUser', text: '¿A cuál Juan?' });
+    const { reasoner, ports } = setup([off], [plan], [ask, complete]);
+    await new AgentRuntime(ports).run(GOAL);
+    expect(reasoner.decisionRequests[1]?.history.at(-1)).toMatchObject({
+      result: 'unverified',
+      detail: 'no answer',
+    });
+
+    const again = setup([off], [plan], [ask, complete]);
+    await new AgentRuntime({
+      ...again.ports,
+      dialog: { ask: () => Promise.reject(new Error('no mic')), cancel: () => undefined },
+    }).run(GOAL);
+    expect(again.reasoner.decisionRequests[1]?.history.at(-1)).toMatchObject({
+      detail: 'no answer',
+    });
+  });
+
   it('turns a failing port into a failed run with its message', async () => {
     const { ports } = setup([off], [], []);
     ports.reasoner.plan = vi.fn(async () => {

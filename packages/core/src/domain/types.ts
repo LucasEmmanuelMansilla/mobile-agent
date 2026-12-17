@@ -14,7 +14,13 @@ export type AgentAction =
   | { kind: 'wait'; ms: number }
   | { kind: 'remember'; key: string; value: string }
   | { kind: 'completeSubGoal'; summary: string }
-  | { kind: 'fail'; reason: string };
+  | { kind: 'fail'; reason: string }
+  /** Final reply to a question ("¿qué hay en pantalla?"): ends the task, spoken to the owner. */
+  | { kind: 'answer'; text: string }
+  /** Tells the owner something and keeps going on the same screen. */
+  | { kind: 'say'; text: string }
+  /** Asks the owner (e.g. which of two contacts) and waits for the spoken answer. */
+  | { kind: 'askUser'; text: string };
 
 /** Actions that touch the device (as opposed to bookkeeping like remember/completeSubGoal/fail). */
 export type DeviceAction = Extract<

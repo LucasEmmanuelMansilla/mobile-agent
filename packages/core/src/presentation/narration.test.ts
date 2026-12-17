@@ -79,6 +79,32 @@ describe('narrationFor', () => {
     });
   });
 
+  it('speaks the reply to a question by itself, without "Listo."', () => {
+    expect(
+      narrationFor(
+        deciding,
+        { phase: 'done', summary: 'x', reply: 'Estás en Ajustes.' },
+        'minimal',
+      ),
+    ).toEqual({ text: 'Estás en Ajustes.', priority: 'high', interrupt: false });
+  });
+
+  it('says what the model wanted to tell the owner, once', () => {
+    const said: AgentState = {
+      ...deciding,
+      history: [
+        { thought: 'x', action: { kind: 'say', text: 'Encontré dos Juan.' }, result: 'ok' },
+      ],
+    } as AgentState;
+    expect(narrationFor(deciding, said, 'minimal')).toEqual({
+      text: 'Encontré dos Juan.',
+      priority: 'high',
+      interrupt: false,
+    });
+    // The same history seen again (e.g. after a capture) is not said twice.
+    expect(narrationFor(said, { ...said }, 'minimal')).toBeUndefined();
+  });
+
   it('stops talking at once when stopped', () => {
     expect(narrationFor(acting('x'), { phase: 'aborted' }, 'minimal')).toEqual({
       text: 'Frené.',
