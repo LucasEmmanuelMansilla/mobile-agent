@@ -20,7 +20,9 @@ declare class AgentOsNativeModule extends NativeModule<AgentOsEvents> {
   /** Resolves after `ms` from a native Handler (JS timers freeze in background). */
   sleep(ms: number): Promise<void>;
   /** Performs a device action on the last captured screen. Never rejects. */
-  performAction(action: NativeAction): Promise<{ ok: true } | { ok: false; error: string }>;
+  performAction(
+    action: NativeAction,
+  ): Promise<{ ok: true; detail?: string } | { ok: false; error: string }>;
   /** Kill switch: the native layer refuses every action until released. */
   engageHardStop(): void;
   releaseHardStop(): void;

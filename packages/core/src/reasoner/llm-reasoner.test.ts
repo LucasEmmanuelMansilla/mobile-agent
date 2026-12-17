@@ -32,6 +32,7 @@ const DECISION = {
     key: null,
     value: null,
     note: null,
+    level: null,
   },
   expectation: { inApp: null, screenChanges: true, textAppears: null, textDisappears: null },
   irreversible: false,

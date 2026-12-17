@@ -14,7 +14,8 @@ export interface PerceptionPort {
   snapshot(): Promise<UiSnapshot>;
 }
 
-export type ActionResult = { ok: true } | { ok: false; error: string };
+/** `detail`: what Android answered to a system action (e.g. the volume it set). */
+export type ActionResult = { ok: true; detail?: string } | { ok: false; error: string };
 
 /** Performs device actions. Adapter: native `agent-os` module; fake: SimulatedDevice. */
 export interface ActuationPort {

@@ -83,6 +83,12 @@ describe('planPrompt: where the plan starts', () => {
     expect(user).toMatch(/recent steps: \(none\)/i);
   });
 
+  it('knows volume, flashlight and status are one direct step, not a trip through Settings', () => {
+    const { system } = planPrompt(BASE_PLAN);
+    expect(system).toMatch(/single sub-goal: never plan to open Settings/);
+    expect(system).toMatch(/open its settings page directly/);
+  });
+
   it('tells the planner what was already tried', () => {
     const { user } = planPrompt({ ...BASE_PLAN, history: HISTORY });
     expect(user).toContain('3. tap "Dark theme" → not verified (TextNotFound: "Display")');
@@ -189,6 +195,20 @@ describe('decisionPrompt', () => {
     expect(decisionPrompt(request).system).toMatch(/leav.*app.*inApp or screenChanges/i);
   });
 
+  it('changes phone settings through Android, never through the quick settings shade', () => {
+    const { system } = decisionPrompt(request);
+    expect(system).toMatch(/openApp: text/);
+    expect(system).toMatch(/openSettings: value with the page/);
+    expect(system).toMatch(/setVolume: value with the stream/);
+    expect(system).toMatch(/flashlight: value on or off/);
+    expect(system).toMatch(/deviceStatus/);
+    expect(system).toMatch(/never pull down the notification shade/i);
+  });
+
+  it('warns before cutting the internet connection the agent itself needs', () => {
+    expect(decisionPrompt(request).system).toMatch(/without internet/i);
+  });
+
   it('reminds the model it can open any app without an icon on screen', () => {
     // Evals: the model gave up on the launcher because "there is no Settings icon".
     expect(decisionPrompt(request).system).toMatch(/launchApp.*no icon/i);
@@ -241,6 +261,46 @@ describe('decisionPrompt: recent steps', () => {
     // Apps often hide screen titles (Settings sub-pages never expose them).
     expect(system).toMatch(/screen: where you are/i);
     expect(system).toMatch(/failed/);
+  });
+
+  it('shows system actions with what Android answered', () => {
+    const system: StepRecord[] = [
+      {
+        thought: 'Abro',
+        action: { kind: 'openApp', name: 'Calculadora' },
+        result: 'ok',
+        detail: 'opened "Calculadora"',
+      },
+      { thought: 'Wi-Fi', action: { kind: 'openSettings', page: 'wifi' }, result: 'ok' },
+      {
+        thought: 'Volumen',
+        action: { kind: 'setVolume', stream: 'media', level: 60 },
+        result: 'ok',
+        detail: 'media volume is now 60%',
+      },
+      {
+        thought: 'Más',
+        action: { kind: 'setVolume', stream: 'ring', direction: 'up' },
+        result: 'ok',
+      },
+      {
+        thought: 'Linterna',
+        action: { kind: 'flashlight', on: true },
+        result: 'failed',
+        detail: 'no flash',
+      },
+      { thought: 'Estado', action: { kind: 'deviceStatus' }, result: 'ok', detail: 'battery 80%' },
+    ];
+    expect(decisionPrompt({ ...request, history: system }).user).toContain(
+      [
+        '1. openApp "Calculadora" → ok: opened "Calculadora"',
+        '2. openSettings wifi → ok',
+        '3. setVolume media 60% → ok: media volume is now 60%',
+        '4. setVolume ring up → ok',
+        '5. flashlight on → failed (no flash)',
+        '6. deviceStatus → ok: battery 80%',
+      ].join('\n'),
+    );
   });
 
   it('says so when there are none', () => {

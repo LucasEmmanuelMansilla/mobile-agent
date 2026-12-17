@@ -52,6 +52,8 @@ internal class Actuation(
       DeviceCommand.Back -> done(global(AccessibilityService.GLOBAL_ACTION_BACK, "back"))
       DeviceCommand.Home -> done(global(AccessibilityService.GLOBAL_ACTION_HOME, "home"))
       is DeviceCommand.LaunchApp -> done(launch(command.packageName))
+      // System actions never touch the screen: the service hands them to SystemActions.
+      is DeviceCommand.System -> done(failure("System actions are not screen actions"))
     }
   }
 

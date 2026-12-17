@@ -1,7 +1,14 @@
 import type { Result } from '@baqueano/protocol';
 import { z } from 'zod';
 
-import type { AgentAction, Decision, Expectation, Plan } from '../domain/types';
+import {
+  type AgentAction,
+  type Decision,
+  type Expectation,
+  type Plan,
+  SETTINGS_PAGES,
+  VOLUME_STREAMS,
+} from '../domain/types';
 
 /**
  * What the model must return, in a deliberately portable shape: every property is required and
@@ -27,6 +34,11 @@ const actionKinds = [
   'back',
   'home',
   'launchApp',
+  'openApp',
+  'openSettings',
+  'setVolume',
+  'flashlight',
+  'deviceStatus',
   'wait',
   'remember',
   'completeSubGoal',
@@ -58,6 +70,8 @@ const decisionOutput = z.strictObject({
     value: z.string().nullable(),
     /** Summary for `completeSubGoal`, reason for `fail`. */
     note: z.string().nullable(),
+    /** Volume in percent. */
+    level: z.number().int().nullable(),
   }),
   expectation: z.strictObject({
     inApp: z.string().nullable(),
@@ -126,6 +140,32 @@ function toAction(a: RawAction): Result<AgentAction, string> {
       return filled(a.packageName)
         ? ok({ kind: 'launchApp', packageName: a.packageName })
         : missing(a.kind, 'packageName');
+    case 'openApp':
+      return filled(a.text)
+        ? ok({ kind: 'openApp', name: a.text.trim() })
+        : missing(a.kind, 'text');
+    case 'openSettings': {
+      const page = SETTINGS_PAGES.find((p) => p === a.value?.trim());
+      return page ? ok({ kind: 'openSettings', page }) : missing(a.kind, 'value (a settings page)');
+    }
+    case 'setVolume': {
+      const stream = VOLUME_STREAMS.find((v) => v === a.value?.trim());
+      if (!stream) return missing(a.kind, 'value (a volume stream)');
+      if (a.level !== null) {
+        return ok({ kind: 'setVolume', stream, level: Math.min(100, Math.max(0, a.level)) });
+      }
+      return a.direction === 'up' || a.direction === 'down'
+        ? ok({ kind: 'setVolume', stream, direction: a.direction })
+        : missing(a.kind, 'level (or direction up/down)');
+    }
+    case 'flashlight': {
+      const on = a.value?.trim();
+      return on === 'on' || on === 'off'
+        ? ok({ kind: 'flashlight', on: on === 'on' })
+        : missing(a.kind, 'value (on or off)');
+    }
+    case 'deviceStatus':
+      return ok({ kind: 'deviceStatus' });
     case 'wait':
       return a.ms === null
         ? missing(a.kind, 'ms')

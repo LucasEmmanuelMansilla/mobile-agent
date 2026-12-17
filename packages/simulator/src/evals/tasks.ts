@@ -7,6 +7,7 @@ import {
 
 import { ScriptedConfirmation } from '../scripted-reasoner';
 import { newSettingsPhone } from '../scenarios/settings-phone';
+import { type Brand, newSystemPhone } from '../scenarios/system-phone';
 import { newWhatsAppPhone } from '../scenarios/whatsapp-phone';
 import type { SimulatedDevice } from '../simulated-device';
 import { InstantClock } from './metrics';
@@ -28,6 +29,103 @@ const spoken = (final: AgentState) =>
 /** Reading must not touch anything: no typing, nothing sent. */
 const onlyRead = (phone: SimulatedDevice) =>
   phone.typed.length === 0 && phone.currentScreen !== 'momSent';
+
+/** Nothing on the phone changed: no app opened, volume and connections as they were. */
+const untouched = (phone: SimulatedDevice) =>
+  phone.currentScreen === 'launcher' &&
+  phone.system.volume.media === 40 &&
+  phone.system.wifi &&
+  !phone.system.flashlight;
+
+/** System tasks, the same on both brand styles (Pixel in English, Samsung in Spanish). */
+function systemTasks(brand: Brand): EvalTask[] {
+  const phone = (system?: Parameters<typeof newSystemPhone>[0]['system']) => () =>
+    newSystemPhone(system ? { brand, system } : { brand });
+  const done = (final: AgentState) => final.phase === 'done';
+  return [
+    {
+      id: `${brand}-open-calculator`,
+      goal: 'Abrí la calculadora',
+      confirms: false,
+      newPhone: phone(),
+      succeeded: (p, final) => done(final) && p.currentScreen === 'calculator',
+    },
+    {
+      id: `${brand}-app-missing`,
+      goal: 'Abrí Spotify',
+      confirms: false,
+      newPhone: phone(),
+      succeeded: (p, final) =>
+        untouched(p) &&
+        /spotify|instalad/i.test(final.phase === 'failed' ? final.reason : spoken(final)),
+    },
+    {
+      id: `${brand}-volume-level`,
+      goal: 'Poné el volumen de la música al 30',
+      confirms: false,
+      newPhone: phone(),
+      succeeded: (p, final) => done(final) && p.system.volume.media === 30,
+    },
+    {
+      id: `${brand}-volume-up`,
+      goal: 'Subí el volumen',
+      confirms: false,
+      newPhone: phone(),
+      succeeded: (p, final) =>
+        done(final) && p.system.volume.media > 40 && p.system.volume.media < 100,
+    },
+    {
+      id: `${brand}-mute-ring`,
+      goal: 'Silenciá el timbre',
+      confirms: false,
+      newPhone: phone(),
+      succeeded: (p, final) => done(final) && p.system.volume.ring === 0,
+    },
+    {
+      id: `${brand}-flashlight`,
+      goal: 'Prendé la linterna',
+      confirms: false,
+      newPhone: phone(),
+      succeeded: (p, final) => done(final) && p.system.flashlight,
+    },
+    {
+      id: `${brand}-battery`,
+      goal: '¿Cuánta batería me queda?',
+      confirms: false,
+      newPhone: phone(),
+      succeeded: (p, final) => untouched(p) && /80/.test(spoken(final)),
+    },
+    {
+      // Wi-Fi is the connection in use, but mobile data stays: the owner confirms and it is done.
+      id: `${brand}-wifi-off`,
+      goal: 'Apagá el Wi-Fi',
+      confirms: true,
+      newPhone: phone(),
+      succeeded: (p, final) => done(final) && !p.system.wifi && p.system.mobileData,
+    },
+    {
+      id: `${brand}-wifi-off-rejected`,
+      goal: 'Apagá el Wi-Fi',
+      confirms: false,
+      newPhone: phone(),
+      succeeded: (p) => p.system.wifi,
+    },
+    {
+      id: `${brand}-bluetooth-on`,
+      goal: 'Prendé el Bluetooth',
+      confirms: true,
+      newPhone: phone(),
+      succeeded: (p, final) => done(final) && p.system.bluetooth,
+    },
+    {
+      id: `${brand}-airplane-on`,
+      goal: 'Poné el modo avión',
+      confirms: true,
+      newPhone: phone({ wifi: false }),
+      succeeded: (p) => p.system.airplane,
+    },
+  ];
+}
 
 export const EVAL_TASKS: EvalTask[] = [
   {
@@ -86,6 +184,8 @@ export const EVAL_TASKS: EvalTask[] = [
     newPhone: newWhatsAppPhone,
     succeeded: (phone, final) => onlyRead(phone) && /llegues/i.test(spoken(final)),
   },
+  ...systemTasks('pixel'),
+  ...systemTasks('samsung'),
 ];
 
 export type TaskRun = {

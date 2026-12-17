@@ -12,6 +12,7 @@ const NO_ACTION_FIELDS = {
   key: null,
   value: null,
   note: null,
+  level: null,
 };
 const NO_EXPECTATION = {
   inApp: null,
@@ -34,6 +35,21 @@ function raw(action: Record<string, unknown>, extra: Record<string, unknown> = {
 describe('JSON schemas sent to the model', () => {
   it('asks for the current screen before anything else, so the model orients itself first', () => {
     expect(Object.keys(decisionJsonSchema.properties as object)[0]).toBe('screen');
+  });
+
+  it("stay within the providers' limit of 16 nullable (union) properties", () => {
+    let unions = 0;
+    const visit = (node: unknown): void => {
+      if (typeof node !== 'object' || node === null) return;
+      const obj = node as Record<string, unknown>;
+      if (Array.isArray(obj.anyOf) || (Array.isArray(obj.type) && obj.type.includes('null'))) {
+        unions += 1;
+      }
+      Object.values(obj).forEach(visit);
+    };
+    visit(decisionJsonSchema);
+    expect(unions).toBeGreaterThan(0);
+    expect(unions).toBeLessThanOrEqual(16);
   });
 
   it('are strict objects whose every property is required (portable structured output)', () => {
@@ -166,6 +182,46 @@ describe('toDecision', () => {
     const result = toDecision(raw(action));
     expect(result.ok).toBe(false);
     expect(!result.ok && result.error).toMatch(message);
+  });
+
+  it('maps the system actions, done through Android instead of the screen', () => {
+    const action = (fields: Record<string, unknown>) => {
+      const result = toDecision(raw(fields));
+      return result.ok ? result.value.action : result.error;
+    };
+    expect(action({ kind: 'openApp', text: ' Calculadora ' })).toEqual({
+      kind: 'openApp',
+      name: 'Calculadora',
+    });
+    expect(action({ kind: 'openSettings', value: 'wifi' })).toEqual({
+      kind: 'openSettings',
+      page: 'wifi',
+    });
+    expect(action({ kind: 'setVolume', value: 'media', level: 140 })).toEqual({
+      kind: 'setVolume',
+      stream: 'media',
+      level: 100,
+    });
+    expect(action({ kind: 'setVolume', value: 'ring', direction: 'down' })).toEqual({
+      kind: 'setVolume',
+      stream: 'ring',
+      direction: 'down',
+    });
+    expect(action({ kind: 'flashlight', value: 'on' })).toEqual({ kind: 'flashlight', on: true });
+    expect(action({ kind: 'deviceStatus' })).toEqual({ kind: 'deviceStatus' });
+  });
+
+  it('rejects system actions without what they need', () => {
+    const error = (fields: Record<string, unknown>) => {
+      const result = toDecision(raw(fields));
+      return result.ok ? 'ok' : result.error;
+    };
+    expect(error({ kind: 'openApp', text: '  ' })).toMatch(/text/);
+    expect(error({ kind: 'openSettings', value: 'kitchen' })).toMatch(/settings page/);
+    expect(error({ kind: 'setVolume', level: 50 })).toMatch(/volume stream/);
+    expect(error({ kind: 'setVolume', value: 'media' })).toMatch(/level/);
+    expect(error({ kind: 'setVolume', value: 'media', direction: 'left' })).toMatch(/level/);
+    expect(error({ kind: 'flashlight', value: 'yes' })).toMatch(/on or off/);
   });
 
   it('clamps waits to a sane range', () => {

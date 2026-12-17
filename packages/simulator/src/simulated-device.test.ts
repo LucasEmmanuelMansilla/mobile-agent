@@ -257,3 +257,110 @@ describe('SimulatedDevice: typed text', () => {
     expect((await phone.snapshot()).nodes[0]?.text).toBe('');
   });
 });
+
+describe('SimulatedDevice: Android system actions', () => {
+  const calculator = snapshot('com.google.android.calculator', [
+    { index: 1, role: 'Button', text: '7', flags: { clickable: true } },
+  ]);
+  const wifiPage = (on: boolean) =>
+    snapshot('com.android.settings', [
+      {
+        index: 1,
+        role: 'Switch',
+        text: 'Wi-Fi',
+        flags: { clickable: true, checkable: true, checked: on },
+      },
+    ]);
+  const newPhone = () =>
+    new SimulatedDevice({
+      start: 'home',
+      screens: { home, calculator, wifiOn: wifiPage(true), wifiOff: wifiPage(false) },
+      transitions: [
+        {
+          from: '*',
+          on: { kind: 'launchApp', packageName: 'com.google.android.calculator' },
+          to: 'calculator',
+        },
+        { from: '*', on: { kind: 'openSettings', page: 'wifi' }, to: 'wifiOn' },
+        {
+          from: 'wifiOn',
+          on: { kind: 'tap', label: 'Wi-Fi' },
+          to: 'wifiOff',
+          set: { wifi: false },
+        },
+      ],
+      system: {
+        apps: [
+          { label: 'Calculator', packageName: 'com.google.android.calculator' },
+          { label: 'Calendar', packageName: 'com.google.android.calendar' },
+          { label: 'Cámara', packageName: 'com.android.camera' },
+        ],
+      },
+    });
+
+  it('opens an app by name, ignoring case and accents, and says which one', async () => {
+    const phone = newPhone();
+    expect(await phone.perform({ kind: 'openApp', name: 'calculator' })).toEqual({
+      ok: true,
+      detail: 'opened "Calculator"',
+    });
+    expect(phone.currentScreen).toBe('calculator');
+    expect(await phone.perform({ kind: 'openApp', name: 'camara' })).toMatchObject({ ok: true });
+  });
+
+  it('names the candidates when several apps match, and fails when none does', async () => {
+    const phone = newPhone();
+    expect(await phone.perform({ kind: 'openApp', name: 'Cal' })).toEqual({
+      ok: false,
+      error: 'Several apps match "Cal": Calculator; Calendar',
+    });
+    expect(await phone.perform({ kind: 'openApp', name: 'Spotify' })).toEqual({
+      ok: false,
+      error: 'No app named "Spotify"',
+    });
+    expect(phone.currentScreen).toBe('home');
+  });
+
+  it('sets the volume by level or by one notch, within 0..100', async () => {
+    const phone = newPhone();
+    expect(await phone.perform({ kind: 'setVolume', stream: 'media', level: 50 })).toEqual({
+      ok: true,
+      detail: 'media volume is now 50%',
+    });
+    await phone.perform({ kind: 'setVolume', stream: 'media', direction: 'up' });
+    expect(phone.system.volume.media).toBeGreaterThan(50);
+    await phone.perform({ kind: 'setVolume', stream: 'ring', level: 0 });
+    expect(phone.system.volume.ring).toBe(0);
+  });
+
+  it('turns the flashlight on and off, unless the phone has none', async () => {
+    const phone = newPhone();
+    await phone.perform({ kind: 'flashlight', on: true });
+    expect(phone.system.flashlight).toBe(true);
+    const noFlash = new SimulatedDevice({
+      start: 'home',
+      screens: { home },
+      transitions: [],
+      system: { hasFlash: false },
+    });
+    expect(await noFlash.perform({ kind: 'flashlight', on: true })).toMatchObject({ ok: false });
+  });
+
+  it('opens settings pages, and a switch there changes the phone state too', async () => {
+    const phone = newPhone();
+    await phone.perform({ kind: 'openSettings', page: 'wifi' });
+    expect(phone.currentScreen).toBe('wifiOn');
+    await phone.perform({ kind: 'tap', target: { index: 1 } });
+    expect(phone.system.wifi).toBe(false);
+  });
+
+  it('reports the phone status in one line, including the connection in use', async () => {
+    const result = await newPhone().perform({ kind: 'deviceStatus' });
+    expect(result).toEqual({
+      ok: true,
+      detail:
+        'battery 80%; volume media 40%, ring 70%, notification 70%, alarm 80%; Wi-Fi on; ' +
+        'Bluetooth off; mobile data on; airplane mode off; flashlight off; internet via Wi-Fi',
+    });
+  });
+});

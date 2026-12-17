@@ -3,6 +3,10 @@
   <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
   <!-- Spoken answers to confirmations (A2) and spoken orders (A3). Requested at runtime. -->
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <!-- deviceStatus: which connection is in use, and whether Wi-Fi/Bluetooth are on. No prompt. -->
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
   <!-- Android 11+ package visibility: SpeechRecognizer needs to see the recognition service. -->
   <queries>
     <intent>

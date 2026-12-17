@@ -4,6 +4,10 @@ import {
   type DeviceAction,
   type PerceptionPort,
   type ScrollDirection,
+  type SettingsPage,
+  type SystemAction,
+  type VolumeStream,
+  isSystemAction,
   nodeLabel,
 } from '@baqueano/core';
 import type { UiSnapshot } from '@baqueano/protocol';
@@ -14,17 +18,81 @@ export type ActionPattern =
   | { kind: 'type'; label?: string }
   | { kind: 'scroll'; direction?: ScrollDirection }
   | { kind: 'launchApp'; packageName: string }
+  | { kind: 'openSettings'; page: SettingsPage }
   | { kind: 'back' }
   | { kind: 'home' };
 
-/** `from: '*'` applies on every screen. The first matching transition wins. */
-export type ScreenTransition = { from: string; on: ActionPattern; to: string };
+/**
+ * `from: '*'` applies on every screen. The first matching transition wins. `set` changes the
+ * phone's state along with the screen (a Wi-Fi switch also turns Wi-Fi off).
+ */
+export type ScreenTransition = {
+  from: string;
+  on: ActionPattern;
+  to: string;
+  set?: Partial<SystemState>;
+};
+
+/** What Android knows about the phone: answers system actions and deviceStatus. */
+export type SystemState = {
+  /** Launchable apps as the launcher names them. */
+  apps: { label: string; packageName: string }[];
+  volume: Record<VolumeStream, number>;
+  hasFlash: boolean;
+  flashlight: boolean;
+  battery: { level: number; charging: boolean };
+  wifi: boolean;
+  bluetooth: boolean;
+  mobileData: boolean;
+  airplane: boolean;
+};
 
 export type DeviceGraph = {
   start: string;
   screens: Record<string, UiSnapshot>;
   transitions: ScreenTransition[];
+  system?: Partial<SystemState>;
 };
+
+const DEFAULT_SYSTEM: SystemState = {
+  apps: [],
+  volume: { media: 40, ring: 70, notification: 70, alarm: 80 },
+  hasFlash: true,
+  flashlight: false,
+  battery: { level: 80, charging: false },
+  wifi: true,
+  bluetooth: false,
+  mobileData: true,
+  airplane: false,
+};
+
+/** One notch of the volume keys, in percent (Android uses 15 steps for media). */
+const VOLUME_NOTCH = 7;
+
+const fold = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .trim();
+
+/**
+ * The apps whose name matches what the owner said: exact name first, then names that start
+ * with it, then names that contain it. Same rules as the Kotlin side.
+ */
+export function matchApps<T extends { label: string }>(apps: readonly T[], name: string): T[] {
+  const wanted = fold(name);
+  if (!wanted) return [];
+  for (const test of [
+    (label: string) => label === wanted,
+    (label: string) => label.startsWith(wanted),
+    (label: string) => label.includes(wanted),
+  ]) {
+    const found = apps.filter((app) => test(fold(app.label)));
+    if (found.length > 0) return found;
+  }
+  return [];
+}
 
 /** One-shot fault consumed by the next action. */
 export type Fault =
@@ -45,6 +113,8 @@ export class SimulatedDevice implements PerceptionPort, ActuationPort {
   readonly actions: DeviceAction[] = [];
   /** Every text typed, in order. Screens show the latest wherever a node's text is {typed}. */
   readonly typed: string[] = [];
+  /** Android's state: volume, connections, flashlight... */
+  readonly system: SystemState;
   private current: string;
   private readonly history: string[] = [];
   private readonly faults: Fault[] = [];
@@ -59,6 +129,11 @@ export class SimulatedDevice implements PerceptionPort, ActuationPort {
       }
     }
     this.current = graph.start;
+    this.system = {
+      ...DEFAULT_SYSTEM,
+      ...graph.system,
+      volume: { ...DEFAULT_SYSTEM.volume, ...graph.system?.volume },
+    };
   }
 
   get currentScreen(): string {
@@ -78,6 +153,7 @@ export class SimulatedDevice implements PerceptionPort, ActuationPort {
     this.actions.push(action);
     const fault = this.faults.shift();
     if (fault?.type === 'error') return { ok: false, error: fault.message };
+    if (isSystemAction(action)) return this.answerSystem(action);
 
     let targetLabel: string | undefined;
     if (action.kind === 'tap' || action.kind === 'type') {
@@ -102,11 +178,61 @@ export class SimulatedDevice implements PerceptionPort, ActuationPort {
       (t) =>
         (t.from === this.current || t.from === ANY_SCREEN) && matches(t.on, action, targetLabel),
     );
-    if (transition) this.go(transition.to);
+    if (transition) this.follow(transition);
     else if (action.kind === 'back') this.current = this.history.pop() ?? this.current;
 
     if (fault?.type === 'dialog') this.go(fault.screen);
     return { ok: true };
+  }
+
+  /** Android's answer to a system action, as the native module words it. */
+  private answerSystem(action: SystemAction): ActionResult {
+    const s = this.system;
+    switch (action.kind) {
+      case 'openApp': {
+        const found = matchApps(s.apps, action.name);
+        if (found.length === 0) return { ok: false, error: `No app named "${action.name}"` };
+        if (found.length > 1) {
+          const names = found.map((app) => app.label).join('; ');
+          return { ok: false, error: `Several apps match "${action.name}": ${names}` };
+        }
+        const app = found[0] as { label: string; packageName: string };
+        this.transition({ kind: 'launchApp', packageName: app.packageName });
+        return { ok: true, detail: `opened "${app.label}"` };
+      }
+      case 'openSettings':
+        this.transition(action);
+        return { ok: true };
+      case 'setVolume': {
+        const now = s.volume[action.stream];
+        const next =
+          action.level ??
+          Math.min(
+            100,
+            Math.max(0, now + (action.direction === 'down' ? -VOLUME_NOTCH : VOLUME_NOTCH)),
+          );
+        s.volume[action.stream] = next;
+        return { ok: true, detail: `${action.stream} volume is now ${next}%` };
+      }
+      case 'flashlight':
+        if (!s.hasFlash) return { ok: false, error: 'This phone has no flashlight' };
+        s.flashlight = action.on;
+        return { ok: true, detail: `flashlight is ${action.on ? 'on' : 'off'}` };
+      case 'deviceStatus':
+        return { ok: true, detail: statusLine(s) };
+    }
+  }
+
+  private transition(action: DeviceAction) {
+    const transition = this.graph.transitions.find(
+      (t) => (t.from === this.current || t.from === ANY_SCREEN) && matches(t.on, action),
+    );
+    if (transition) this.follow(transition);
+  }
+
+  private follow(transition: ScreenTransition) {
+    if (transition.set) Object.assign(this.system, transition.set);
+    this.go(transition.to);
   }
 
   private go(screen: string) {
@@ -145,7 +271,29 @@ function matches(pattern: ActionPattern, action: DeviceAction, targetLabel?: str
       );
     case 'launchApp':
       return action.kind === 'launchApp' && action.packageName === pattern.packageName;
+    case 'openSettings':
+      return action.kind === 'openSettings' && action.page === pattern.page;
     default:
       return action.kind === pattern.kind;
   }
+}
+
+const onOff = (on: boolean) => (on ? 'on' : 'off');
+
+/** The phone's state in one line, worded like the native deviceStatus. */
+export function statusLine(s: SystemState): string {
+  const internet = s.airplane ? 'none' : s.wifi ? 'Wi-Fi' : s.mobileData ? 'mobile data' : 'none';
+  const volume = (Object.entries(s.volume) as [VolumeStream, number][])
+    .map(([stream, level]) => `${stream} ${level}%`)
+    .join(', ');
+  return [
+    `battery ${s.battery.level}%${s.battery.charging ? ' (charging)' : ''}`,
+    `volume ${volume}`,
+    `Wi-Fi ${onOff(s.wifi)}`,
+    `Bluetooth ${onOff(s.bluetooth)}`,
+    `mobile data ${onOff(s.mobileData)}`,
+    `airplane mode ${onOff(s.airplane)}`,
+    `flashlight ${onOff(s.flashlight)}`,
+    `internet via ${internet}`,
+  ].join('; ');
 }

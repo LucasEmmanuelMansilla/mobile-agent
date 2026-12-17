@@ -44,6 +44,8 @@ export type AgentState =
       before: UiSnapshot;
       decision: Decision;
       after?: UiSnapshot;
+      /** What Android answered to a system action, kept for the history. */
+      detail?: string;
     } & RunContext)
   /** Plans again from `snapshot`; without one it captures the screen first. */
   | ({ phase: 'replanning'; reason: string; snapshot?: UiSnapshot } & RunContext)
@@ -61,7 +63,7 @@ export type AgentEvent =
   | { type: 'DecisionMade'; decision: Decision }
   | { type: 'Confirmed' }
   | { type: 'Rejected' }
-  | { type: 'ActionDispatched'; ok: true }
+  | { type: 'ActionDispatched'; ok: true; detail?: string }
   | { type: 'ActionDispatched'; ok: false; error: string }
   | { type: 'Verified'; met: true }
   | { type: 'Verified'; met: false; reason: string }

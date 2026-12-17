@@ -75,7 +75,9 @@ class AgentOsModule : Module() {
       service.performAsync(command) { result ->
         promise.resolve(
           result.fold(
-            onSuccess = { mapOf("ok" to true) },
+            onSuccess = { detail ->
+              if (detail == null) mapOf("ok" to true) else mapOf("ok" to true, "detail" to detail)
+            },
             onFailure = { mapOf("ok" to false, "error" to (it.message ?: "Action failed")) },
           ),
         )

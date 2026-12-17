@@ -73,4 +73,33 @@ class ActionDecoderTest {
     assertFalse(shown.contains("llego"))
     assertTrue(shown.contains("chars=11"))
   }
+
+  @Test
+  fun `decodes system actions done through Android`() {
+    assertEquals(DeviceCommand.OpenApp("Calculadora"), ok(mapOf("kind" to "openApp", "name" to "Calculadora")))
+    assertEquals(DeviceCommand.OpenSettings("wifi"), ok(mapOf("kind" to "openSettings", "page" to "wifi")))
+    assertEquals(
+      DeviceCommand.SetVolume("media", 60, null),
+      ok(mapOf("kind" to "setVolume", "stream" to "media", "level" to 60.0)),
+    )
+    assertEquals(
+      DeviceCommand.SetVolume("ring", null, Direction.DOWN),
+      ok(mapOf("kind" to "setVolume", "stream" to "ring", "direction" to "down")),
+    )
+    assertEquals(DeviceCommand.Flashlight(true), ok(mapOf("kind" to "flashlight", "on" to true)))
+    assertEquals(DeviceCommand.DeviceStatus, ok(mapOf("kind" to "deviceStatus")))
+  }
+
+  @Test
+  fun `rejects system actions with unknown pages, streams or missing values`() {
+    assertTrue(error(mapOf("kind" to "openSettings", "page" to "developer")).contains("Invalid page"))
+    assertTrue(error(mapOf("kind" to "setVolume", "stream" to "music", "level" to 5.0)).contains("Invalid stream"))
+    assertTrue(error(mapOf("kind" to "setVolume", "stream" to "media")).contains("level or direction"))
+    assertTrue(error(mapOf("kind" to "flashlight")).contains("Missing on"))
+  }
+
+  @Test
+  fun `keeps app names out of the logs`() {
+    assertFalse(DeviceCommand.OpenApp("Tinder").toString().contains("Tinder"))
+  }
 }

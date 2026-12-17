@@ -150,6 +150,30 @@ describe('engine step: happy path', () => {
     ]);
   });
 
+  it('a system action (volume, settings, apps) is judged by Android, not by the screen', () => {
+    const volume = decide(
+      { kind: 'setVolume', stream: 'media', level: 60 },
+      { thought: 'Pongo el volumen al 60', expectation: { screenChanges: true } },
+    );
+    const acting: AgentState = { phase: 'acting', snapshot: screenA, decision: volume, ...ctx() };
+    const { state, effects } = run(
+      acting,
+      { type: 'ActionDispatched', ok: true, detail: 'media volume is now 60%' },
+      { type: 'SnapshotCaptured', snapshot: screenA },
+    );
+    // Nothing on screen changes when the volume changes: the expectation does not apply.
+    expect(effects).toEqual([{ type: 'Verify', before: screenA, after: screenA, expectation: {} }]);
+
+    const done = step(state, { type: 'Verified', met: true });
+    expect(done.state.phase).toBe('deciding');
+    const history = 'history' in done.state ? done.state.history : [];
+    expect(history.at(-1)).toMatchObject({
+      action: volume.action,
+      result: 'ok',
+      detail: 'media volume is now 60%',
+    });
+  });
+
   it('a met expectation records the step and reuses the new screen for the next decision', () => {
     const verifying: AgentState = {
       phase: 'verifying',

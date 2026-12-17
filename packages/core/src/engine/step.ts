@@ -1,6 +1,12 @@
 import type { UiSnapshot } from '@baqueano/protocol';
 
-import type { Decision, DeviceAction, Plan, StepRecord } from '../domain/types';
+import {
+  type Decision,
+  type DeviceAction,
+  isSystemAction,
+  type Plan,
+  type StepRecord,
+} from '../domain/types';
 import { nodeLabel } from '../text/label';
 import { normalizeText } from '../text/normalize';
 import {
@@ -282,10 +288,14 @@ export function createStep(config: EngineConfig) {
           const failed = record(ctx, state.decision, state.snapshot, 'failed', event.error);
           return replan(failed, `Action failed: ${event.error}`);
         }
-        return go(
-          { phase: 'verifying', before: state.snapshot, decision: state.decision, ...ctx },
-          { type: 'CaptureSnapshot' },
-        );
+        const verifying: AgentState = {
+          phase: 'verifying',
+          before: state.snapshot,
+          decision: state.decision,
+          ...ctx,
+        };
+        if (event.detail !== undefined) verifying.detail = event.detail;
+        return go(verifying, { type: 'CaptureSnapshot' });
       }
 
       case 'verifying': {
@@ -297,13 +307,17 @@ export function createStep(config: EngineConfig) {
               type: 'Verify',
               before: state.before,
               after: event.snapshot,
-              expectation: state.decision.expectation,
+              // A system action is judged by Android's answer: the screen may not change at all.
+              expectation: isSystemAction(state.decision.action) ? {} : state.decision.expectation,
             },
           );
         }
         if (event.type === 'Verified' && state.after) {
           if (event.met)
-            return requestDecision(record(ctx, state.decision, state.before, 'ok'), state.after);
+            return requestDecision(
+              record(ctx, state.decision, state.before, 'ok', state.detail),
+              state.after,
+            );
           const unverified = record(ctx, state.decision, state.before, 'unverified', event.reason);
           return replan(unverified, event.reason, state.after);
         }

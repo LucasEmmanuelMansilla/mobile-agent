@@ -175,9 +175,10 @@ export class AgentRuntime {
           return { type: 'ActionDispatched', ok: true };
         }
         const result = await actuation.perform(effect.action);
-        return result.ok
+        if (!result.ok) return { type: 'ActionDispatched', ok: false, error: result.error };
+        return result.detail === undefined
           ? { type: 'ActionDispatched', ok: true }
-          : { type: 'ActionDispatched', ok: false, error: result.error };
+          : { type: 'ActionDispatched', ok: true, detail: result.detail };
       }
 
       case 'Verify': {

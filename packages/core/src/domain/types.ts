@@ -3,6 +3,31 @@ export type NodeRef = { index: number };
 
 export type ScrollDirection = 'up' | 'down' | 'left' | 'right';
 
+/** Settings pages opened through Android's own intents: the same on every brand. */
+export const SETTINGS_PAGES = [
+  'wifi',
+  'bluetooth',
+  'internet',
+  'mobileData',
+  'airplane',
+  'location',
+  'display',
+  'sound',
+  'battery',
+  'nfc',
+  'hotspot',
+  'notifications',
+  'apps',
+  'accessibility',
+  'dateTime',
+  'language',
+  'settings',
+] as const;
+export type SettingsPage = (typeof SETTINGS_PAGES)[number];
+
+export const VOLUME_STREAMS = ['media', 'ring', 'notification', 'alarm'] as const;
+export type VolumeStream = (typeof VOLUME_STREAMS)[number];
+
 /** One atomic action the agent can take. Vision actions (requestVision/tapAt) come in phase 3. */
 export type AgentAction =
   | { kind: 'tap'; target: NodeRef }
@@ -11,6 +36,14 @@ export type AgentAction =
   | { kind: 'back' }
   | { kind: 'home' }
   | { kind: 'launchApp'; packageName: string }
+  /** Opens an installed app by the name the owner says, matched on the phone itself. */
+  | { kind: 'openApp'; name: string }
+  | { kind: 'openSettings'; page: SettingsPage }
+  /** `level` in percent (0 mutes), or one notch `up`/`down`. */
+  | { kind: 'setVolume'; stream: VolumeStream; level?: number; direction?: 'up' | 'down' }
+  | { kind: 'flashlight'; on: boolean }
+  /** Battery, volume, connections and flashlight, read from Android. */
+  | { kind: 'deviceStatus' }
   | { kind: 'wait'; ms: number }
   | { kind: 'remember'; key: string; value: string }
   | { kind: 'completeSubGoal'; summary: string }
@@ -25,8 +58,28 @@ export type AgentAction =
 /** Actions that touch the device (as opposed to bookkeeping like remember/completeSubGoal/fail). */
 export type DeviceAction = Extract<
   AgentAction,
-  { kind: 'tap' | 'type' | 'scroll' | 'back' | 'home' | 'launchApp' | 'wait' }
+  { kind: 'tap' | 'type' | 'scroll' | 'back' | 'home' | 'launchApp' | 'wait' } | SystemAction
 >;
+
+/**
+ * Actions done through Android's APIs rather than on the screen: Android's answer (and its
+ * detail) is the verification, since the screen may not change at all.
+ */
+export type SystemAction = Extract<
+  AgentAction,
+  { kind: 'openApp' | 'openSettings' | 'setVolume' | 'flashlight' | 'deviceStatus' }
+>;
+
+const SYSTEM_KINDS: ReadonlySet<AgentAction['kind']> = new Set([
+  'openApp',
+  'openSettings',
+  'setVolume',
+  'flashlight',
+  'deviceStatus',
+]);
+
+export const isSystemAction = (action: AgentAction): action is SystemAction =>
+  SYSTEM_KINDS.has(action.kind);
 
 /** What should be true after the action; checked deterministically by the verifier. */
 export type Expectation = {

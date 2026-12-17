@@ -14,7 +14,10 @@ import dev.baqueano.agentos.core.Bounds
 import dev.baqueano.agentos.core.BuiltSnapshot
 import dev.baqueano.agentos.core.OverlayView
 import dev.baqueano.agentos.core.ScreenSize
+import dev.baqueano.agentos.core.ActionGuard
 import dev.baqueano.agentos.core.DeviceCommand
+import dev.baqueano.agentos.core.GuardContext
+import dev.baqueano.agentos.core.GuardDecision
 import dev.baqueano.agentos.core.HardStop
 import dev.baqueano.agentos.core.SnapshotJson
 
@@ -110,6 +113,7 @@ class AgentAccessibilityService : AccessibilityService() {
   private var lastCapture: BuiltSnapshot? = null
 
   private val actuation by lazy { Actuation(this, hardStop) }
+  private val system by lazy { SystemActions(this) }
 
   /** Captures the current screen on the perception thread and reports the JSON (or an error). */
   internal fun captureAsync(onResult: (Result<String>) -> Unit) {
@@ -130,12 +134,34 @@ class AgentAccessibilityService : AccessibilityService() {
     }
   }
 
-  /** Performs a command on the perception thread (serialized with captures). */
-  internal fun performAsync(command: DeviceCommand, onResult: (Result<Unit>) -> Unit) {
+  /**
+   * Performs a command on the perception thread (serialized with captures). Succeeds with what
+   * Android answered to a system action, if anything.
+   */
+  internal fun performAsync(command: DeviceCommand, onResult: (Result<String?>) -> Unit) {
     perception.post {
-      actuation.perform(command, lastCapture) { result ->
+      val log = { result: Result<*> ->
         Log.i(TAG, "act $command -> ${result.exceptionOrNull()?.message ?: "ok"}")
+      }
+      if (command is DeviceCommand.System) {
+        val context = GuardContext(
+          foregroundPackage = rootInActiveWindow?.packageName?.toString(),
+          target = null,
+          stopped = hardStop.isEngaged,
+        )
+        val decision = ActionGuard.check(command, context)
+        val result = if (decision is GuardDecision.Reject) {
+          Result.failure(IllegalStateException(decision.reason))
+        } else {
+          system.perform(command)
+        }
+        log(result)
         onResult(result)
+        return@post
+      }
+      actuation.perform(command, lastCapture) { result ->
+        log(result)
+        onResult(result.map { null })
       }
     }
   }

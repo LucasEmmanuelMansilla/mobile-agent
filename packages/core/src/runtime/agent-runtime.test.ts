@@ -207,6 +207,18 @@ describe('AgentRuntime', () => {
     });
   });
 
+  it('hands what Android answered to a system action over to the next decision', async () => {
+    const status = decision({ kind: 'deviceStatus' });
+    const { reasoner, ports } = setup([off], [plan], [status, complete]);
+    ports.actuation.perform = vi.fn(async () => ({ ok: true as const, detail: 'battery 80%' }));
+    await new AgentRuntime(ports).run(GOAL);
+    expect(reasoner.decisionRequests[1]?.history.at(-1)).toMatchObject({
+      action: { kind: 'deviceStatus' },
+      result: 'ok',
+      detail: 'battery 80%',
+    });
+  });
+
   it('without a dialog port (or with a broken one) a question gets no answer', async () => {
     const ask = decision({ kind: 'askUser', text: '¿A cuál Juan?' });
     const { reasoner, ports } = setup([off], [plan], [ask, complete]);
