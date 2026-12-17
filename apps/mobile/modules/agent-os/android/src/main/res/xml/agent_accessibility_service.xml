@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Capabilities the agent needs: read window content (with view ids), act via gestures,
-     and take screenshots for the vision fallback (API 30+). -->
+     take screenshots for the vision fallback (API 30+), and the system accessibility button
+     (or the shortcut the owner picks, e.g. both volume keys) to invoke Baqueano anywhere. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
   android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"
   android:accessibilityFeedbackType="feedbackGeneric"
-  android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
+  android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews|flagRequestAccessibilityButton"
   android:canPerformGestures="true"
   android:canRetrieveWindowContent="true"
   android:canTakeScreenshot="true"

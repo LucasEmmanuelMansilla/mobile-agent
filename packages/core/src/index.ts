@@ -34,3 +34,4 @@ export { type NarrationLevel, narrate, narrationFor } from './presentation/narra
 export { type Answer, interpretAnswer } from './confirmation/answer';
 export { appName, type ConfirmationQuestion, confirmationQuestion } from './confirmation/question';
 export { VoiceConfirmation, type VoiceConfirmationPorts } from './confirmation/voice-confirmation';
+export { Assistant, type AssistantPorts, type AssistantState } from './assistant/assistant';

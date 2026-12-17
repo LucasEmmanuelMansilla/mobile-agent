@@ -5,6 +5,7 @@ import { NativeModule, requireNativeModule } from 'expo';
 type AgentOsEvents = {
   onStopPressed: () => void;
   onConfirmationAnswer: (event: { answer: boolean }) => void;
+  onInvoked: () => void;
 };
 
 declare class AgentOsNativeModule extends NativeModule<AgentOsEvents> {
@@ -124,3 +125,8 @@ export const confirmSheet = {
     AgentOs.confirmHide();
   },
 };
+
+/** The owner pressed the system accessibility button (or their shortcut) to invoke Baqueano. */
+export function onInvoked(listener: () => void) {
+  return AgentOs.addListener('onInvoked', listener);
+}

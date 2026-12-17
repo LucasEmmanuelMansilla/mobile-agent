@@ -83,9 +83,10 @@ class AgentOsModule : Module() {
     }
 
     // Overlay: bubble with status + STOP, and the highlight on the node about to be touched.
-    Events("onStopPressed", "onConfirmationAnswer")
+    Events("onStopPressed", "onConfirmationAnswer", "onInvoked")
     OnCreate {
       AgentAccessibilityService.onStopPressed = { sendEvent("onStopPressed", emptyMap<String, Any>()) }
+      AgentAccessibilityService.onInvoked = { sendEvent("onInvoked", emptyMap<String, Any>()) }
       AgentAccessibilityService.onConfirmationAnswer = { answer ->
         sendEvent("onConfirmationAnswer", mapOf("answer" to answer))
       }
@@ -93,6 +94,7 @@ class AgentOsModule : Module() {
     OnDestroy {
       AgentAccessibilityService.onStopPressed = null
       AgentAccessibilityService.onConfirmationAnswer = null
+      AgentAccessibilityService.onInvoked = null
       dialog?.cancel()
       dialog = null
       speech?.shutdown()

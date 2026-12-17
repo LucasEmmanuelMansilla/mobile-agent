@@ -1,5 +1,6 @@
 package dev.baqueano.agentos
 
+import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.graphics.Rect
@@ -53,6 +54,14 @@ class AgentAccessibilityService : AccessibilityService() {
     perception = Handler(perceptionThread.looper)
     instance = this
     isConnected = true
+    accessibilityButtonController.registerAccessibilityButtonCallback(invokeCallback)
+  }
+
+  /** The system accessibility button (or the owner's shortcut) invokes Baqueano from anywhere. */
+  private val invokeCallback = object : AccessibilityButtonController.AccessibilityButtonCallback() {
+    override fun onClicked(controller: AccessibilityButtonController) {
+      onInvoked?.invoke()
+    }
   }
 
   internal fun showOverlay() = main.post { overlay.show() }
@@ -132,6 +141,7 @@ class AgentAccessibilityService : AccessibilityService() {
   override fun onInterrupt() = Unit
 
   override fun onUnbind(intent: Intent?): Boolean {
+    accessibilityButtonController.unregisterAccessibilityButtonCallback(invokeCallback)
     disconnect()
     return super.onUnbind(intent)
   }
@@ -165,6 +175,9 @@ class AgentAccessibilityService : AccessibilityService() {
     /** Set by the JS bridge to forward overlay STOP presses to the runtime. */
     @Volatile
     internal var onStopPressed: (() -> Unit)? = null
+
+    /** Set by the JS bridge to forward accessibility button presses (invocations). */
+    internal var onInvoked: (() -> Unit)? = null
 
     /** Set by the JS bridge to forward confirmation sheet presses. */
     internal var onConfirmationAnswer: ((Boolean) -> Unit)? = null

@@ -1,25 +1,11 @@
-import { AgentRuntime, type AgentState, narrate, ProxyError } from '@baqueano/core';
+import { type AgentState, ProxyError } from '@baqueano/core';
 import type { QuotaResponse } from '@baqueano/protocol';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { engageHardStop, releaseHardStop } from '../../modules/agent-os';
-import { nativeActuation, nativeClock, nativePerception } from '../agent/native-ports';
-import {
-  nativeConfirmSheet,
-  nativeDialog,
-  requestMicrophone,
-  voiceConfirmation,
-} from '../agent/native-confirmation';
-import { nativeSpeech } from '../agent/native-speech';
-import { bindOverlayStop, overlayTransitions } from '../agent/overlay-bridge';
-import { deviceToken, llmReasoner, proxyClient, signIn } from '../agent/proxy';
-
-/** STOP also closes a pending question: stop listening and remove the sheet. */
-function nativeConfirmCancel() {
-  nativeDialog.cancel();
-  nativeConfirmSheet.hide();
-}
+import { type AgentRun, startAgentRun } from '../agent/agent-run';
+import { requestMicrophone } from '../agent/native-confirmation';
+import { deviceToken, proxyClient, signIn } from '../agent/proxy';
 
 /** A goal that only navigates: it never changes a setting. */
 const DEFAULT_GOAL = 'Entrá a la sección Display de Ajustes';
@@ -59,7 +45,7 @@ export function LlmAgentTool() {
   const [quota, setQuota] = useState<QuotaResponse | null>(null);
   const [lines, setLines] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
-  const runtime = useRef<AgentRuntime | null>(null);
+  const run = useRef<AgentRun | null>(null);
 
   const log = useCallback((line: string) => {
     console.log(`[llm] ${line}`);
@@ -104,47 +90,21 @@ export function LlmAgentTool() {
     // While the app is in front: asked mid-run, the dialog would hide under the sheet.
     if (!(await requestMicrophone())) log('sin micrófono: las confirmaciones van con los botones');
     setRunning(true);
-    releaseHardStop();
-    const mirror = overlayTransitions();
-    const speak = narrate(nativeSpeech, 'normal');
-    const agent = new AgentRuntime(
-      {
-        perception: nativePerception,
-        actuation: nativeActuation,
-        reasoner: llmReasoner,
-        confirmation: {
-          confirm: async (decision, reasons, snapshot) => {
-            const yes = await voiceConfirmation.confirm(decision, reasons, snapshot);
-            log(`${yes ? 'confirmado' : 'rechazado'}: ${decision.thought}`);
-            return yes;
-          },
-        },
-        clock: nativeClock,
+    const current = startAgentRun(goal.trim(), {
+      onTransition: (state: AgentState) => {
+        const line = describe(state);
+        if (line) log(line);
       },
-      {
-        settleMs: 1200,
-        onTransition: (state: AgentState) => {
-          mirror(state);
-          speak(state);
-          const line = describe(state);
-          if (line) log(line);
-        },
-      },
-    );
-    runtime.current = agent;
-    const unbindStop = bindOverlayStop(agent);
-    await agent.run(goal.trim());
-    unbindStop();
+      onConfirmation: (yes, thought) => log(`${yes ? 'confirmado' : 'rechazado'}: ${thought}`),
+    });
+    run.current = current;
+    await current.done;
+    run.current = null;
     setRunning(false);
     await refreshQuota();
   };
 
-  const stop = () => {
-    engageHardStop();
-    nativeSpeech.stop();
-    nativeConfirmCancel();
-    runtime.current?.kill();
-  };
+  const stop = () => run.current?.stop();
 
   if (signedIn === null) return null;
 
