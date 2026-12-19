@@ -6,7 +6,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import dev.baqueano.app.ui.home.HomeContent
+import dev.baqueano.app.ui.home.HomeScreen
 
 @Composable
 fun AppNavigation() {
@@ -20,7 +20,7 @@ fun AppNavigation() {
             rememberViewModelStoreNavEntryDecorator(),
         ),
         entryProvider = entryProvider {
-            entry<Home> { HomeContent() }
+            entry<Home> { HomeScreen() }
         },
     )
 }

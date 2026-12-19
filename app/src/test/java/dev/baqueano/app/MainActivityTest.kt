@@ -16,6 +16,6 @@ class MainActivityTest {
 
     @Test
     fun `opens on the home screen`() {
-        composeRule.onNodeWithText("Baqueano").assertIsDisplayed()
+        composeRule.onNodeWithText("Todavía no puedo conversar").assertIsDisplayed()
     }
 }

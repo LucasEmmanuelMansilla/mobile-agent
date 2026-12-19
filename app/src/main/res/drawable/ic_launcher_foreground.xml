@@ -1,0 +1,10 @@
+<!-- A compass needle: a "baqueano" is a guide who knows the way. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@color/accent"
+        android:pathData="M54,26L74,78L54,67L34,78z" />
+</vector>

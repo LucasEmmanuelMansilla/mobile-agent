@@ -41,10 +41,11 @@ Hace falta JDK 17 y el SDK de Android con la plataforma 37.2. En PowerShell, des
 
 **Si falla con «AAPT2 Daemon startup failed»:** el Control inteligente de aplicaciones de Windows bloquea
 una herramienta sin firma que descarga Gradle. No hace falta desactivarlo. Alcanza con usar la copia
-firmada del SDK, agregando esta línea a `%USERPROFILE%\.gradle\gradle.properties` con la ruta propia:
+firmada del SDK, agregando esta línea a `%USERPROFILE%\.gradle\gradle.properties` con la ruta propia. Ese archivo es el
+de tu usuario, no el `gradle.properties` del proyecto, que se comparte:
 
 ```properties
-android.aapt2FromMavenOverride=C:/Users/<usuario>/AppData/Local/Android/Sdk/build-tools/37.0.0/aapt2.exe
+android.aapt2FromMavenOverride=C\:/Users/<usuario>/AppData/Local/Android/Sdk/build-tools/37.0.0/aapt2.exe
 ```
 
 ## Cómo se trabaja

@@ -2,7 +2,7 @@
 
 **Especificación:** [SPEC.md](SPEC.md), aprobada el 18 de diciembre de 2026  
 **Plan:** [PLAN.md](PLAN.md), aprobado el 18 de diciembre de 2026  
-**Implementación:** autorizada para T-01 el 18 de diciembre de 2026
+**Implementación:** autorizada para T-01 y T-02 el 18 de diciembre de 2026
 
 Cada tarea usa su propia rama desde `develop` y un solo commit. Se marca como hecha solo después de
 cumplir su validación. «Los tres comandos» son `assembleDebug`, `testDebugUnitTest` y `lintDebug`.
@@ -17,12 +17,13 @@ cumplir su validación. «Los tres comandos» son `assembleDebug`, `testDebugUni
   - **Validación:** los tres comandos terminan bien y corre al menos una prueba. Si cambia alguna versión, se actualiza el plan.
   - **Resultado (18 de diciembre de 2026):** los tres comandos terminan bien y pasan 2 pruebas: la pantalla, y la actividad completa con Hilt y Navigation3. Lint no da errores; quedan avisos por el ícono, que llega en T-02, y por versiones más nuevas que el plan descarta. Se compila con la copia firmada de `aapt2`, como explica el plan. Falta probarla en el teléfono (T-04).
 
-- [ ] **T-02. Pantalla principal** · rama `feature/home-screen`
+- [x] **T-02. Pantalla principal** · rama `feature/home-screen`
   - **Objetivo:** mostrar el estado del asistente y el botón grande con el aspecto acordado.
   - **Alcance:** tema oscuro, tipografía, ícono, textos en español, `AssistantStatus`, `HomeUiState`, `HomeViewModel` y `HomeContent`. El botón existe, pero su aviso llega en T-03.
   - **Depende de:** T-01.
   - **Criterios:** CA-02, CA-03, CA-05 y CA-08, en la computadora.
   - **Validación:** pruebas escritas primero para el texto de estado, la etiqueta y el tamaño del botón, el texto a 2× y el contraste. Los tres comandos terminan bien.
+  - **Resultado (18 de diciembre de 2026):** los tres comandos terminan bien en una copia limpia y pasan 8 pruebas. El botón ocupa todo el ancho y mide al menos 240 dp de alto. Se revisaron capturas generadas en la computadora con el tamaño del moto g200, con texto a 2× y en una pantalla chica. El botón todavía no responde al toque: llega en T-03. Falta probarla en el teléfono (T-04).
 
 - [ ] **T-03. Aviso escrito y hablado** · rama `feature/unavailable-notice`
   - **Objetivo:** que el botón avise «Todavía no puedo conversar» en pantalla y con voz.
@@ -60,12 +61,12 @@ La hace la persona con la versión de T-03 instalada en el moto g200. Las captur
 | Criterio | Resultado | Evidencia |
 | --- | --- | --- |
 | CA-01 | Sin ejecutar | |
-| CA-02 | Sin ejecutar | |
-| CA-03 | Sin ejecutar | |
+| CA-02 | Cumplido | `HomeContentTest`: `says in words that it cannot talk yet` |
+| CA-03 | Cumplido | `HomeContentTest`: `talk button explains its purpose without seeing the screen` y `talk button is large` |
 | CA-04 | Sin ejecutar | |
-| CA-05 | Sin ejecutar | |
+| CA-05 | Parcial: falta el teléfono | `HomeContentTest`: `nothing is cut off with the largest text on a small screen` |
 | CA-06 | Sin ejecutar | |
 | CA-07 | Sin ejecutar | |
-| CA-08 | Sin ejecutar | |
+| CA-08 | Parcial: falta el teléfono | `ContrastTest`: `every text color reaches 7 to 1 against its background` |
 | CA-09 | Sin ejecutar | |
 | CA-10 | Sin ejecutar | |
