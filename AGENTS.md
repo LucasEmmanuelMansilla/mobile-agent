@@ -26,8 +26,8 @@ video, built with spec-driven development.
 - Native Android only: Kotlin and Jetpack Compose. No hybrid layer.
 - Single module: `app`. Package: `dev.baqueano.app`.
 - `backend/`: a minimal local FastAPI service that only keeps provider keys.
-- **Status:** step 0 is in progress. The Gradle project exists and opens a
-  minimal home screen; most packages in the architecture do not exist yet.
+- **Status:** step 0 is done: the home screen shows the status and says a notice.
+  Most packages in the architecture do not exist yet. Next is step 1.
 
 Read the project documents that apply before specifying or changing behavior:
 

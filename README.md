@@ -4,8 +4,8 @@ Asistente de voz para manejar un teléfono Android sin tocarlo ni mirarlo. Está
 personas ciegas o que no pueden usar las manos: le hablan como a otra persona y Baqueano abre las
 apps, lee la pantalla, escribe, toca los botones y cuenta el resultado.
 
-**Estado:** [paso 0 de la guía](docs/03-guia-de-avance.md#paso-0-proyecto-base) en curso. La app compila
-y abre una pantalla mínima; el avance está en [sus tareas](docs/features/paso-00-proyecto-base/TASKS.md).
+**Estado:** paso 0 terminado. La app abre su pantalla principal y avisa, por escrito y con voz, que todavía
+no puede conversar. Sigue el [paso 1 de la guía](docs/03-guia-de-avance.md#paso-1-leer-la-pantalla).
 
 **Meta de esta versión:** un prototipo real, instalado por APK en un teléfono, con el que grabar un
 video de 2 a 3 minutos.

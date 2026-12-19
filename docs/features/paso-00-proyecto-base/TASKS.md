@@ -2,7 +2,7 @@
 
 **Especificación:** [SPEC.md](SPEC.md), aprobada el 18 de diciembre de 2026  
 **Plan:** [PLAN.md](PLAN.md), aprobado el 18 de diciembre de 2026  
-**Implementación:** autorizada para T-01, T-02 y T-03 el 18 de diciembre de 2026
+**Implementación:** autorizada para T-01 a T-04 el 18 de diciembre de 2026
 
 Cada tarea usa su propia rama desde `develop` y un solo commit. Se marca como hecha solo después de
 cumplir su validación. «Los tres comandos» son `assembleDebug`, `testDebugUnitTest` y `lintDebug`.
@@ -38,12 +38,13 @@ cumplir su validación. «Los tres comandos» son `assembleDebug`, `testDebugUni
     - sin voz en español, o con una voz que falla, queda el aviso escrito.
   - **Resultado (18 de diciembre de 2026):** los tres comandos terminan bien en una copia limpia y pasan 26 pruebas. El estado pasó a decir «La charla todavía no está disponible», para no repetir la frase del aviso en la misma pantalla. La voz solo se probó simulada: falta escucharla en el teléfono (T-04).
 
-- [ ] **T-04. Validación y cierre** · rama `chore/step-00-validation`
+- [x] **T-04. Validación y cierre** · rama `chore/step-00-validation`
   - **Objetivo:** comprobar los diez criterios y dejar los documentos al día.
   - **Alcance:** copia limpia, pruebas en el teléfono y registro de evidencias en este archivo. Los errores que aparezcan se corrigen en una tarea propia.
   - **Depende de:** T-03, y de que la persona instale la versión de depuración.
   - **Criterios:** CA-01 a CA-10.
   - **Validación:** la tabla de abajo completa y el «Listo cuando» del paso 0 cumplido.
+  - **Resultado (18 de diciembre de 2026):** los diez criterios están cumplidos y el paso 0 queda cerrado. No aparecieron errores.
 
 ## Prueba en el teléfono
 
@@ -57,17 +58,19 @@ La hace la persona con la versión de T-03 instalada en el moto g200. Las captur
 6. Poner el texto del sistema al máximo, revisar la pantalla y restaurar el ajuste (CA-05).
 7. Ver la app con el sistema en claro y en oscuro, y restaurar el ajuste (CA-08).
 
+**Resultado:** la persona instaló la versión 0.1.0 (commit `5dc892e`) en el moto g200 e informó que los siete puntos salieron bien. No se guardaron capturas. Después de la prueba se comprobó que la app está instalada y que el tamaño del texto volvió a su valor normal.
+
 ## Evidencias
 
 | Criterio | Resultado | Evidencia |
 | --- | --- | --- |
-| CA-01 | Sin ejecutar | |
+| CA-01 | Cumplido | Prueba en el teléfono, punto 1 |
 | CA-02 | Cumplido | `HomeContentTest`: `says in words that it cannot talk yet` |
 | CA-03 | Cumplido | `HomeContentTest`: `talk button explains its purpose without seeing the screen` y `talk button is large` |
-| CA-04 | Parcial: falta el teléfono | `HomeViewModelTest`, `SystemNoticeSpeakerTest` y `MainActivityTest`: aviso escrito y hablado, sin acumulación, silencio al salir |
-| CA-05 | Parcial: falta el teléfono | `HomeContentTest`: `nothing is cut off with the largest text on a small screen` |
-| CA-06 | Sin ejecutar | |
+| CA-04 | Cumplido | `HomeViewModelTest`, `SystemNoticeSpeakerTest` y `MainActivityTest`: aviso escrito y hablado, sin acumulación, silencio al salir. Prueba en el teléfono, puntos 2 a 4 |
+| CA-05 | Cumplido | `HomeContentTest`: `nothing is cut off with the largest text on a small screen`. Prueba en el teléfono, punto 6 |
+| CA-06 | Cumplido | Prueba en el teléfono, punto 5 |
 | CA-07 | Cumplido | `SpanishVoiceSelectorTest`: `finds nothing without a Spanish voice`. `SystemNoticeSpeakerTest`: `stays silent instead of reading Spanish with another voice`. `MainActivityTest`: `the talk button says in writing that it cannot talk yet`, sin voces instaladas |
-| CA-08 | Parcial: falta el teléfono | `ContrastTest`: `every text color reaches 7 to 1 against its background` |
-| CA-09 | Sin ejecutar | |
-| CA-10 | Sin ejecutar | |
+| CA-08 | Cumplido | `ContrastTest`: `every text color reaches 7 to 1 against its background`. Prueba en el teléfono, punto 7 |
+| CA-09 | Cumplido | `testDebugUnitTest` en una copia limpia de `5dc892e`: 26 pruebas, ninguna falla |
+| CA-10 | Cumplido | `lintDebug` en la misma copia: sin errores y 2 avisos por versiones de Kotlin que el plan descarta |
