@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-  <string name="agent_accessibility_service_label">Baqueano</string>
-  <string name="agent_accessibility_service_description">Permite que Baqueano lea la pantalla y opere otras apps por vos cuando le das una orden. Podés detenerlo en cualquier momento con el botón STOP del overlay.</string>
-</resources>

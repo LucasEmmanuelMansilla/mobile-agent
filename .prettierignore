@@ -1,6 +1,0 @@
-docs/
-pnpm-lock.yaml
-**/dist/
-**/build/
-**/coverage/
-**/.expo/

@@ -1,49 +1,31 @@
-# Local-only planning docs (not published)
-/docs/
-
-# Dependencies
-node_modules/
-.pnpm-store/
-
-# Build outputs
-dist/
-build/
-coverage/
-.turbo/
-*.tsbuildinfo
-
-# Expo / React Native
-.expo/
-web-build/
-expo-env.d.ts
-apps/mobile/android/
-apps/mobile/ios/
-
 # Android / Gradle
 .gradle/
+build/
 local.properties
+captures/
+.cxx/
+.externalNativeBuild/
+.kotlin/
 *.apk
 *.aab
 *.keystore
-!debug.keystore
-captures/
-.externalNativeBuild/
-.cxx/
+*.jks
 
-# IDEs
-.idea/
-.vscode/*
-!.vscode/extensions.json
-*.iml
+# Backend
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
 
-# Env & secrets
+# Secrets
 .env
-.env*.local
-.vercel/
+.env.*
+!.env.example
 
-# OS / logs
+# IDE / OS
+.idea/
+.vscode/
+*.iml
 .DS_Store
 Thumbs.db
 *.log
-npm-debug.log*
-pnpm-debug.log*
