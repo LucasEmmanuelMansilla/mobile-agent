@@ -18,6 +18,8 @@ Fecha: 18 de diciembre de 2026.
 | Recorridos | WhatsApp, Agenda, Correo e interrupción | Cubren lo esencial del producto |
 | Forma de trabajo | Desarrollo guiado por especificaciones, un ciclo por paso | Nada se programa sin un criterio aprobado |
 | Base técnica | Hilt, Navigation3, Retrofit y kotlinx.serialization | Son las convenciones de [AGENTS.md](../AGENTS.md) |
+| Versión mínima | Android 12 (API 31) | Es la única que se puede probar |
+| Aspecto | Tema oscuro único, de alto contraste, y pantalla solo vertical | Un solo diseño que cuidar y filmar |
 | Documentos | En español y en git | Quedan con historial |
 | Nombre | Baqueano, `dev.baqueano.app` | Se mantiene la identidad |
 
@@ -92,7 +94,6 @@ Fuentes: [precios de Gemini](https://ai.google.dev/gemini-api/docs/pricing) y [C
 
 | Tema | Cuándo | Propuesta |
 |---|---|---|
-| Versión mínima de Android | Paso 0 | Android 12 (API 31), la del teléfono de prueba |
 | Voz concreta de Gemini | Paso 6 | Elegirla escuchando varias |
 | Proveedor de voz, si el acento no convence | Paso 6 | GPT-Live, que ofrece tres voces argentinas a USD 0,05 por minuto activo |
 | Duración del silencio que cierra la charla | Paso 6 | 20 segundos |

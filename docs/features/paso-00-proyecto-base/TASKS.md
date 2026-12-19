@@ -1,0 +1,70 @@
+# TASKS: Proyecto base
+
+**Especificación:** [SPEC.md](SPEC.md), aprobada el 18 de diciembre de 2026  
+**Plan:** [PLAN.md](PLAN.md), aprobado el 18 de diciembre de 2026  
+**Implementación:** autorizada para T-01 el 18 de diciembre de 2026
+
+Cada tarea usa su propia rama desde `develop` y un solo commit. Se marca como hecha solo después de
+cumplir su validación. «Los tres comandos» son `assembleDebug`, `testDebugUnitTest` y `lintDebug`.
+
+## Tareas
+
+- [ ] **T-01. Proyecto que compila** · rama `chore/android-project`
+  - **Objetivo:** tener una app nativa mínima que compile con las versiones del plan.
+  - **Alcance:** wrapper y archivos de Gradle, catálogo de versiones, `.gitattributes`, manifiesto, Hilt, Navigation3 con la ruta `Home`, una pantalla mínima con el nombre de la app y una prueba de esa pantalla. Actualiza el estado y los comandos en `AGENTS.md` y `README.md`.
+  - **Depende de:** nada.
+  - **Criterios:** base de CA-01, CA-09 y CA-10.
+  - **Validación:** los tres comandos terminan bien y corre al menos una prueba. Si cambia alguna versión, se actualiza el plan.
+
+- [ ] **T-02. Pantalla principal** · rama `feature/home-screen`
+  - **Objetivo:** mostrar el estado del asistente y el botón grande con el aspecto acordado.
+  - **Alcance:** tema oscuro, tipografía, ícono, textos en español, `AssistantStatus`, `HomeUiState`, `HomeViewModel` y `HomeContent`. El botón existe, pero su aviso llega en T-03.
+  - **Depende de:** T-01.
+  - **Criterios:** CA-02, CA-03, CA-05 y CA-08, en la computadora.
+  - **Validación:** pruebas escritas primero para el texto de estado, la etiqueta y el tamaño del botón, el texto a 2× y el contraste. Los tres comandos terminan bien.
+
+- [ ] **T-03. Aviso escrito y hablado** · rama `feature/unavailable-notice`
+  - **Objetivo:** que el botón avise «Todavía no puedo conversar» en pantalla y con voz.
+  - **Alcance:** `NoticeSpeaker`, `SystemNoticeSpeaker`, `SpanishVoiceSelector`, su unión con Hilt, el aviso en pantalla y el silencio al salir. Agrega las piezas nuevas a `docs/02-arquitectura.md`.
+  - **Depende de:** T-02.
+  - **Criterios:** CA-04 y CA-07, en la computadora.
+  - **Validación:** pruebas escritas primero para estos casos, y los tres comandos terminan bien:
+    - un toque muestra y dice el aviso;
+    - cinco toques no acumulan avisos;
+    - un toque antes de que la voz esté lista dice un solo aviso;
+    - salir de la pantalla calla la voz;
+    - sin voz en español, o con una voz que falla, queda el aviso escrito.
+
+- [ ] **T-04. Validación y cierre** · rama `chore/step-00-validation`
+  - **Objetivo:** comprobar los diez criterios y dejar los documentos al día.
+  - **Alcance:** copia limpia, pruebas en el teléfono y registro de evidencias en este archivo. Los errores que aparezcan se corrigen en una tarea propia.
+  - **Depende de:** T-03, y de que la persona instale la versión de depuración.
+  - **Criterios:** CA-01 a CA-10.
+  - **Validación:** la tabla de abajo completa y el «Listo cuando» del paso 0 cumplido.
+
+## Prueba en el teléfono
+
+La hace la persona con la versión de T-03 instalada en el moto g200. Las capturas no se suben al repositorio.
+
+1. Buscar «Baqueano» en el menú de apps y abrirla (CA-01).
+2. Tocar el botón: leer y escuchar el aviso (CA-04).
+3. Tocarlo cinco veces seguidas: no tiene que repetirse de más (CA-04).
+4. Tocarlo y salir enseguida: tiene que callarse (CA-04).
+5. Cambiar de app y volver. Después cerrarla desde recientes y reabrirla (CA-06).
+6. Poner el texto del sistema al máximo, revisar la pantalla y restaurar el ajuste (CA-05).
+7. Ver la app con el sistema en claro y en oscuro, y restaurar el ajuste (CA-08).
+
+## Evidencias
+
+| Criterio | Resultado | Evidencia |
+| --- | --- | --- |
+| CA-01 | Sin ejecutar | |
+| CA-02 | Sin ejecutar | |
+| CA-03 | Sin ejecutar | |
+| CA-04 | Sin ejecutar | |
+| CA-05 | Sin ejecutar | |
+| CA-06 | Sin ejecutar | |
+| CA-07 | Sin ejecutar | |
+| CA-08 | Sin ejecutar | |
+| CA-09 | Sin ejecutar | |
+| CA-10 | Sin ejecutar | |
