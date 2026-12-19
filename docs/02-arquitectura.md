@@ -61,8 +61,8 @@ Un solo módulo de Gradle, `app`, con el paquete `dev.baqueano.app`:
 |---|---|---|
 | `ui` | Pantalla principal, permisos y estado | Pantallas Compose |
 | `overlay` | Estado y botón PARAR sobre otras apps | Ventana del servicio de accesibilidad |
-| `voice` | Audio y sesión en vivo | `VoiceSession` (interfaz), `GeminiLiveSession`, `LiveAudio` |
-| `agent` | Bucle del agente y contexto | `AgentOrchestrator`, `ToolRegistry`, `AgentClient` (interfaz) |
+| `voice` | Audio, sesión en vivo y voz del sistema | `VoiceSession` (interfaz), `GeminiLiveSession`, `LiveAudio`, `SystemNoticeSpeaker` |
+| `agent` | Bucle del agente y contexto | `AgentOrchestrator`, `ToolRegistry`, `AgentClient` y `NoticeSpeaker` (interfaces), `AssistantStatus` |
 | `backend` | Comunicación con FastAPI | Servicio de Retrofit, DTO y la implementación de `AgentClient` |
 | `accessibility` | Leer la interfaz y accionar nodos | `BaqueanoAccessibilityService`, `TreeReader`, `NodeSerializer`, `NodeResolver` |
 | `execution` | Ejecutar, cancelar y limitar | `ActionExecutor`, `TaskController` |
@@ -73,6 +73,7 @@ Un solo módulo de Gradle, `app`, con el paquete `dev.baqueano.app`:
 - El servicio de accesibilidad solo observa y acciona. No contiene lógica del agente.
 - `agent`, `execution`, `safety` y `verification` dependen de interfaces, no de clases de Android. Así
   se prueban en la computadora, sin teléfono.
+- `NoticeSpeaker` dice avisos con la voz del sistema, sin red. Todo aviso se muestra también por escrito, porque la voz puede fallar.
 - `VoiceSession` es una interfaz para poder cambiar de proveedor de voz sin tocar el resto.
 
 ### Librerías

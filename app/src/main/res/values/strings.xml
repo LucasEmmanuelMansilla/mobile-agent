@@ -2,7 +2,8 @@
 <!-- Spanish is the default language, so the app does not depend on the system's. -->
 <resources>
     <string name="app_name" translatable="false">Baqueano</string>
-    <string name="status_unavailable">Todavía no puedo conversar</string>
+    <string name="status_unavailable">La charla todavía no está disponible</string>
+    <string name="notice_conversation_unavailable">Todavía no puedo conversar</string>
     <string name="talk_button">Hablar</string>
     <string name="talk_button_description">Hablar con Baqueano</string>
 </resources>

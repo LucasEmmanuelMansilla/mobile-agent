@@ -2,7 +2,7 @@
 
 **Especificación:** [SPEC.md](SPEC.md), aprobada el 18 de diciembre de 2026  
 **Plan:** [PLAN.md](PLAN.md), aprobado el 18 de diciembre de 2026  
-**Implementación:** autorizada para T-01 y T-02 el 18 de diciembre de 2026
+**Implementación:** autorizada para T-01, T-02 y T-03 el 18 de diciembre de 2026
 
 Cada tarea usa su propia rama desde `develop` y un solo commit. Se marca como hecha solo después de
 cumplir su validación. «Los tres comandos» son `assembleDebug`, `testDebugUnitTest` y `lintDebug`.
@@ -25,7 +25,7 @@ cumplir su validación. «Los tres comandos» son `assembleDebug`, `testDebugUni
   - **Validación:** pruebas escritas primero para el texto de estado, la etiqueta y el tamaño del botón, el texto a 2× y el contraste. Los tres comandos terminan bien.
   - **Resultado (18 de diciembre de 2026):** los tres comandos terminan bien en una copia limpia y pasan 8 pruebas. El botón ocupa todo el ancho y mide al menos 240 dp de alto. Se revisaron capturas generadas en la computadora con el tamaño del moto g200, con texto a 2× y en una pantalla chica. El botón todavía no responde al toque: llega en T-03. Falta probarla en el teléfono (T-04).
 
-- [ ] **T-03. Aviso escrito y hablado** · rama `feature/unavailable-notice`
+- [x] **T-03. Aviso escrito y hablado** · rama `feature/unavailable-notice`
   - **Objetivo:** que el botón avise «Todavía no puedo conversar» en pantalla y con voz.
   - **Alcance:** `NoticeSpeaker`, `SystemNoticeSpeaker`, `SpanishVoiceSelector`, su unión con Hilt, el aviso en pantalla y el silencio al salir. Agrega las piezas nuevas a `docs/02-arquitectura.md`.
   - **Depende de:** T-02.
@@ -36,6 +36,7 @@ cumplir su validación. «Los tres comandos» son `assembleDebug`, `testDebugUni
     - un toque antes de que la voz esté lista dice un solo aviso;
     - salir de la pantalla calla la voz;
     - sin voz en español, o con una voz que falla, queda el aviso escrito.
+  - **Resultado (18 de diciembre de 2026):** los tres comandos terminan bien en una copia limpia y pasan 26 pruebas. El estado pasó a decir «La charla todavía no está disponible», para no repetir la frase del aviso en la misma pantalla. La voz solo se probó simulada: falta escucharla en el teléfono (T-04).
 
 - [ ] **T-04. Validación y cierre** · rama `chore/step-00-validation`
   - **Objetivo:** comprobar los diez criterios y dejar los documentos al día.
@@ -63,10 +64,10 @@ La hace la persona con la versión de T-03 instalada en el moto g200. Las captur
 | CA-01 | Sin ejecutar | |
 | CA-02 | Cumplido | `HomeContentTest`: `says in words that it cannot talk yet` |
 | CA-03 | Cumplido | `HomeContentTest`: `talk button explains its purpose without seeing the screen` y `talk button is large` |
-| CA-04 | Sin ejecutar | |
+| CA-04 | Parcial: falta el teléfono | `HomeViewModelTest`, `SystemNoticeSpeakerTest` y `MainActivityTest`: aviso escrito y hablado, sin acumulación, silencio al salir |
 | CA-05 | Parcial: falta el teléfono | `HomeContentTest`: `nothing is cut off with the largest text on a small screen` |
 | CA-06 | Sin ejecutar | |
-| CA-07 | Sin ejecutar | |
+| CA-07 | Cumplido | `SpanishVoiceSelectorTest`: `finds nothing without a Spanish voice`. `SystemNoticeSpeakerTest`: `stays silent instead of reading Spanish with another voice`. `MainActivityTest`: `the talk button says in writing that it cannot talk yet`, sin voces instaladas |
 | CA-08 | Parcial: falta el teléfono | `ContrastTest`: `every text color reaches 7 to 1 against its background` |
 | CA-09 | Sin ejecutar | |
 | CA-10 | Sin ejecutar | |

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import dev.baqueano.app.agent.AssistantStatus
+import dev.baqueano.app.agent.Notice
 import dev.baqueano.app.ui.theme.BaqueanoTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,6 +72,21 @@ class HomeContentTest {
     }
 
     @Test
+    fun `does not show a notice until there is one`() {
+        showHome()
+
+        composeRule.onNodeWithText(NOTICE).assertDoesNotExist()
+    }
+
+    @Test
+    fun `brings the notice into view on a small screen`() {
+        RuntimeEnvironment.setFontScale(2f)
+        showHome(notice = Notice.CONVERSATION_UNAVAILABLE)
+
+        composeRule.onNodeWithText(NOTICE).assertIsDisplayed().assertNotCutOff()
+    }
+
+    @Test
     fun `nothing is cut off with the largest text on a small screen`() {
         RuntimeEnvironment.setFontScale(2f)
         showHome()
@@ -82,11 +98,11 @@ class HomeContentTest {
         talkButton().performScrollTo().assertIsDisplayed()
     }
 
-    private fun showHome() {
+    private fun showHome(notice: Notice? = null) {
         composeRule.setContent {
             BaqueanoTheme {
                 HomeContent(
-                    state = HomeUiState(status = AssistantStatus.UNAVAILABLE),
+                    state = HomeUiState(AssistantStatus.UNAVAILABLE, notice),
                     onTalkClick = { clicks++ },
                 )
             }
@@ -118,6 +134,7 @@ class HomeContentTest {
     }
 
     private companion object {
-        const val STATUS = "Todavía no puedo conversar"
+        const val STATUS = "La charla todavía no está disponible"
+        const val NOTICE = "Todavía no puedo conversar"
     }
 }

@@ -123,7 +123,7 @@ No aplica: la app no ejecuta acciones ni lee pantallas. Sí se respeta que el es
 <!-- Cómo se implementan los comportamientos aprobados en la spec.
 Referencia RF/CA y aplica las consideraciones relevantes de MOBILE_GUIDELINES.md. -->
 
-- **Gestión del estado de interfaz y navegación:** `HomeUiState` es una clase de datos con el estado y el aviso opcional. El aviso aparece debajo del botón y queda visible. Volver desde `Home` sale de la app.
+- **Gestión del estado de interfaz y navegación:** `HomeUiState` es una clase de datos con el estado y el aviso opcional. El aviso aparece debajo del botón y queda visible. El contenido se ancla arriba para que el botón no se mueva bajo el dedo, y el aviso se trae a la vista en pantallas chicas. Volver desde `Home` sale de la app.
 - **Conservación y restauración del estado:** el ViewModel lo mantiene al recrear la pantalla. Si Android termina el proceso, la app abre sin aviso.
 - **Estado de la charla y de la tarea, y su concurrencia:** No aplica: todavía no existen.
 - **Límites de pasos, tiempo, reintentos y costo:** No aplica.
