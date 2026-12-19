@@ -26,8 +26,8 @@ video, built with spec-driven development.
 - Native Android only: Kotlin and Jetpack Compose. No hybrid layer.
 - Single module: `app`. Package: `dev.baqueano.app`.
 - `backend/`: a minimal local FastAPI service that only keeps provider keys.
-- **Status:** there is no code yet. Until step 0 of the guide is done, the
-  Gradle project, the paths, and the commands below are planned, not existing.
+- **Status:** step 0 is in progress. The Gradle project exists and opens a
+  minimal home screen; most packages in the architecture do not exist yet.
 
 Read the project documents that apply before specifying or changing behavior:
 
@@ -58,6 +58,11 @@ Run commands from the repository root using the Gradle wrapper
 # Run one local test class; replace SomeTest with an existing class
 ./gradlew :app:testDebugUnitTest --tests "dev.baqueano.app.SomeTest"
 ```
+
+On Windows with Smart App Control, the build fails with "AAPT2 Daemon startup
+failed", because the `aapt2.exe` Gradle downloads is unsigned. Do not weaken that
+protection. Point the build to the copy signed by Google in the Android SDK:
+`"-Pandroid.aapt2FromMavenOverride=<sdk>/build-tools/37.0.0/aapt2.exe"`.
 
 Local tests live in `app/src/test`; instrumented tests live in
 `app/src/androidTest`. Backend commands are defined when step 4 creates it.

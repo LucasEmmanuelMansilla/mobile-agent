@@ -4,8 +4,8 @@ Asistente de voz para manejar un teléfono Android sin tocarlo ni mirarlo. Está
 personas ciegas o que no pueden usar las manos: le hablan como a otra persona y Baqueano abre las
 apps, lee la pantalla, escribe, toca los botones y cuenta el resultado.
 
-**Estado:** etapa de definición. Todavía no hay código. El próximo paso es el
-[paso 0 de la guía](docs/03-guia-de-avance.md#paso-0-proyecto-base).
+**Estado:** [paso 0 de la guía](docs/03-guia-de-avance.md#paso-0-proyecto-base) en curso. La app compila
+y abre una pantalla mínima; el avance está en [sus tareas](docs/features/paso-00-proyecto-base/TASKS.md).
 
 **Meta de esta versión:** un prototipo real, instalado por APK en un teléfono, con el que grabar un
 video de 2 a 3 minutos.
@@ -28,6 +28,24 @@ video de 2 a 3 minutos.
 4. [Seguridad](docs/04-seguridad.md): qué puede hacer sola, qué confirma y qué tiene prohibido.
 5. [Demo](docs/05-demo.md): guion y preparación del video.
 6. [Decisiones](docs/06-decisiones.md): lo decidido, lo medido y lo que falta definir.
+
+## Compilar y probar
+
+Hace falta JDK 17 y el SDK de Android con la plataforma 37.2. En PowerShell, desde la raíz:
+
+```powershell
+.\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:testDebugUnitTest
+.\gradlew.bat :app:lintDebug
+```
+
+**Si falla con «AAPT2 Daemon startup failed»:** el Control inteligente de aplicaciones de Windows bloquea
+una herramienta sin firma que descarga Gradle. No hace falta desactivarlo. Alcanza con usar la copia
+firmada del SDK, agregando esta línea a `%USERPROFILE%\.gradle\gradle.properties` con la ruta propia:
+
+```properties
+android.aapt2FromMavenOverride=C:/Users/<usuario>/AppData/Local/Android/Sdk/build-tools/37.0.0/aapt2.exe
+```
 
 ## Cómo se trabaja
 

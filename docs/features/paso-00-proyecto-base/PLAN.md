@@ -160,7 +160,7 @@ Versiones estables publicadas, consultadas en los repositorios de Google, Maven 
 | `kotlinx-coroutines-test` | 1.11.0 | Pruebas del ViewModel |
 | Robolectric | 4.18.1 | Probar la pantalla en la computadora, sin teléfono |
 
-- **SDK:** `minSdk` 31, `compileSdk` 37 y `targetSdk` 37.
+- **SDK:** `minSdk` 31, `compileSdk` 37.2 y `targetSdk` 37. Compose 1.13.1 exige compilar con 37.1 o superior.
 - **Java:** 17, el instalado.
 - **Robolectric** simula Android 12 (API 31), la misma versión del teléfono.
 - **Lint:** los errores frenan la revisión. El aviso por fijar la orientación se desactiva solo en esa línea, con su motivo, porque es una decisión aprobada.
@@ -225,7 +225,8 @@ Incluye puntos de comprobación para avanzar con cambios pequeños. -->
 Escribe Ninguna en las decisiones pendientes cuando estén resueltas. -->
 
 - **Riesgos y medidas acordadas:**
-  - *Las versiones no funcionan juntas.* Cada una existe, pero la combinación no se probó. La etapa 1 lo resuelve antes de construir encima. Si hay que cambiar alguna, se actualiza este plan.
+  - *Las versiones no funcionan juntas.* Cada una existe, pero la combinación no se probó. La etapa 1 lo resuelve antes de construir encima. Si hay que cambiar alguna, se actualiza este plan. *Resuelto en T-01:* funcionan sin cambiar ninguna.
+  - *Windows bloquea `aapt2.exe`* (aparecido en T-01). El Control inteligente de aplicaciones rechaza la copia sin firma que descarga Gradle. Se usa la copia firmada por Google que trae el SDK, sin desactivar la protección. El plugin marca esa opción como experimental.
   - *El teléfono no tiene una voz en español instalada.* El aviso se ve igual. Para escucharlo, la persona la descarga desde los ajustes de voz.
   - *Android Studio no admite el plugin 9.5.3.* No se comprobó. Los comandos no dependen del editor; si al abrir el proyecto lo rechaza, se actualiza el editor o se baja la versión del plugin.
 - **Decisiones pendientes:** Ninguna.

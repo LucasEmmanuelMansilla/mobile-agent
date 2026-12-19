@@ -9,12 +9,13 @@ cumplir su validación. «Los tres comandos» son `assembleDebug`, `testDebugUni
 
 ## Tareas
 
-- [ ] **T-01. Proyecto que compila** · rama `chore/android-project`
+- [x] **T-01. Proyecto que compila** · rama `chore/android-project`
   - **Objetivo:** tener una app nativa mínima que compile con las versiones del plan.
   - **Alcance:** wrapper y archivos de Gradle, catálogo de versiones, `.gitattributes`, manifiesto, Hilt, Navigation3 con la ruta `Home`, una pantalla mínima con el nombre de la app y una prueba de esa pantalla. Actualiza el estado y los comandos en `AGENTS.md` y `README.md`.
   - **Depende de:** nada.
   - **Criterios:** base de CA-01, CA-09 y CA-10.
   - **Validación:** los tres comandos terminan bien y corre al menos una prueba. Si cambia alguna versión, se actualiza el plan.
+  - **Resultado (18 de diciembre de 2026):** los tres comandos terminan bien y pasan 2 pruebas: la pantalla, y la actividad completa con Hilt y Navigation3. Lint no da errores; quedan avisos por el ícono, que llega en T-02, y por versiones más nuevas que el plan descarta. Se compila con la copia firmada de `aapt2`, como explica el plan. Falta probarla en el teléfono (T-04).
 
 - [ ] **T-02. Pantalla principal** · rama `feature/home-screen`
   - **Objetivo:** mostrar el estado del asistente y el botón grande con el aspecto acordado.
